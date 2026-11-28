@@ -7,7 +7,9 @@ SecureCode Guardian pickers must work with any model (Cursor Auto / Composer / G
 
 When the user asks for a security review, scan, `/security-review`, or extension check:
 
-1. **Preferred:** tell them to run Command Palette → **SecureCode: Security Review…** (or **Scan…**). Those are native IDE QuickPicks — not chat text, not model-dependent.
+1. **Preferred:** if they used `/security-review` (or asked in chat without a focus), reply with the clickable
+   link `[SecureCode: Security Review…](command:securecode.securityReview)` and wait. That opens native IDE
+   QuickPicks — not chat text, not model-dependent. Palette / status-bar shield are equivalent.
 2. If `scan_focus=…` / a focus id is already in the message (including an AI follow-up prompt from the extension), use it. Do not ask again.
 3. Run `python .securecode/scg.py context`. If `consumption_scope.source` is `config`, do not ask scope again.
 4. Never write “Reply with one of these” or paste a bullet/numbered option menu in chat.

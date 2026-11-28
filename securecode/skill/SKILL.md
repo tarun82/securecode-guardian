@@ -23,13 +23,16 @@ Chat models (Composer, Grok, Auto, Copilot, Claude, …) must **not** be require
 In-chat AskQuestion is optional sugar only — never the primary design.
 
 ### Preferred path (Cursor, VS Code, Windsurf, Antigravity)
-If focus is not already in the user message, tell them **once** to run:
+If focus is not already in the user message (including when they started with `/security-review`), your first
+reply must hand off to the VSIX — chat slash commands cannot draw QuickPicks:
 
-**Command Palette → `SecureCode: Security Review…`** (or **`SecureCode: Scan…`**)
+[SecureCode: Security Review…](command:securecode.securityReview)
+
+(or Command Palette → **SecureCode: Security Review…** / status-bar shield)
 
 That uses the editor’s built-in QuickPick UI — works with **any** model, including Cursor Auto.
-After it finishes, continue from `.securecode/out/scg-brief.md` / the HTML report (AI follow-up only).
-Do **not** paste option menus in chat. Do **not** say “Reply with one of these”.
+When they return with the extension’s AI follow-up prompt (or `continue`), use `.securecode/out/scg-brief.md`
+for agents/`merge` only. Do **not** paste option menus in chat. Do **not** say “Reply with one of these”.
 
 ### If answers are already present
 - Focus named in the message (`secrets`, `all`, `scan_focus=…`, clipboard AI follow-up prompt, etc.) → use it.
