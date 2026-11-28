@@ -144,13 +144,33 @@ def _check_rows(plan: list, only: list, tier: int) -> Tuple[list, list]:
     return inn, out
 
 
-def _control_rows(coverage: list) -> Tuple[list, list]:
-    """Split guardrail checklist: gated at this consumption scope vs skipped / N/A."""
+def _rules_in_focus(control: dict, only: list) -> bool:
+    """A guardrail is in a targeted scan only when one of its rules belongs to a selected check group."""
+    if not only:
+        return True
+    wanted = set(only)
+    groups = control.get("check_groups")
+    if groups is not None:
+        return any(g in wanted for g in groups)
+    from .tiers import group_of
+    for rid in control.get("deterministic_rules") or []:
+        group = group_of(rid)
+        if group and group.get("id") in wanted:
+            return True
+    return False
+
+
+def _control_rows(coverage: list, only: list = None) -> Tuple[list, list]:
+    """Split guardrails by use-case policy and, for a targeted scan, by the selected check groups."""
     inn, out = [], []
+    focus = ", ".join(only or []) or "this scan"
     for c in coverage or []:
         rule = (c.get("scope_rule") or "").strip()
         status = c.get("status") or ""
-        if status == "not-applicable":
+        if only and not _rules_in_focus(c, only):
+            out.append((c["id"], c["title"], rule or "—",
+                        f"not part of this targeted scan ({focus})"))
+        elif status == "not-applicable":
             out.append((c["id"], c["title"], rule or "—", "not applicable to this project's artifact types"))
         elif rule.lower().startswith("skip"):
             out.append((c["id"], c["title"], rule or "Skip",
@@ -183,10 +203,12 @@ def _scope_tables(H: List[str], plan: list, only: list, tier: int, coverage: lis
         H.append("</tbody></table></div>")
     H.append("</div>")
 
-    inn_c, out_c = _control_rows(coverage)
+    inn_c, out_c = _control_rows(coverage, only)
     H.append("<div class='scope-grid' style='margin-top:12px'>")
+    out_title = ("Out of scope — not part of this scan" if only
+                 else "Out of scope — skipped / not applicable")
     for kind, rows, title in (("in", inn_c, "In scope — guardrails gated here"),
-                              ("out", out_c, "Out of scope — skipped / not applicable")):
+                              ("out", out_c, out_title)):
         H.append(f"<div class='panel scope-col {kind}'><h3>{e(title)}</h3>")
         if not rows:
             H.append("<div class='empty'>None</div></div>")
@@ -313,10 +335,12 @@ def render(report: dict) -> str:
         H.append("</div>")
     H.append("</section>")
 
-    inn_c, out_c = _control_rows(report.get("controls_coverage") or [])
+    inn_c, out_c = _control_rows(report.get("controls_coverage") or [], scan.get("only") or [])
     H.append("<section class='section' id='checklist'><h2>Guardrail checklist</h2>")
+    focus_note = (f" A targeted scan ({e(', '.join(scan.get('only') or []))}) lists only the guardrails those check groups evaluate as in scope."
+                  if scan.get("only") else "")
     H.append("<p class='sub' style='margin-top:0'>Same split as above, kept here for a flat audit trail. "
-             "Rule column is the policy cell for your chosen consumption scope.</p>")
+             f"Rule column is the policy cell for your chosen consumption scope.{focus_note}</p>")
     H.append("<div class='panel' style='margin-bottom:12px'><table><thead><tr>"
              "<th>Scope</th><th>Check</th><th>Title</th><th>Rule at scope</th><th>Status</th></tr></thead><tbody>")
     for a, b, c, dwhy in inn_c:

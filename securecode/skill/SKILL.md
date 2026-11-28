@@ -17,7 +17,7 @@ and you may add findings or evidence but you must never remove, downgrade or hid
 Engine: `python .securecode/scg.py` (use `python3` or `py` if `python` is unavailable). Python 3.8+, no packages.
 
 ## Pickers are IDE-native (model-agnostic) — HARD STOP
-**Do not run `scg.py scan`, `extensions`, or `merge` until focus (+ scope if unset) are known.**
+**Do not run `scg.py scan`, `extensions`, or `merge` until the IDE picker has collected both what to check and where the code will be used.** A previously saved scope is not an answer for this review.
 
 Chat models (Composer, Grok, Auto, Copilot, Claude, …) must **not** be required to render pickers.
 In-chat AskQuestion is optional sugar only — never the primary design.
@@ -33,7 +33,7 @@ The IDE opens native QuickPicks while that command runs. When it prints JSON `"s
 
 ### If answers are already present
 - Focus named in the message (`secrets`, `all`, `scan_focus=…`, clipboard AI follow-up prompt, etc.) → use it.
-- `python .securecode/scg.py context` shows `consumption_scope.source` = `config` → **do not ask scope again**.
+- A saved `consumption_scope` is not this review's answer. Security Review asks where it will be used every time (Internal Prototype, Internal Store, Limited Partner, Customer, Open Source). Do not assume Internal Store and do not ask that question in chat.
 - Then run the mapped scan / merge flow below.
 
 ### Chat-only fallback (no VSIX)

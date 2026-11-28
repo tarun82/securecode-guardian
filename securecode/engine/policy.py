@@ -231,6 +231,7 @@ def coverage(findings: List[dict], ctx: dict, ruleset, ci: bool, ai_reviewed: Li
             continue
         for c in f.get("checklist", []):
             by_check.setdefault(c, []).append(f["finding_id"])
+    from .tiers import group_of
     rows = []
     for cid, chk in checks.items():
         applicable = (not app_keys) or any(chk["applies"].get(k) for k in app_keys)
@@ -247,8 +248,14 @@ def coverage(findings: List[dict], ctx: dict, ruleset, ci: bool, ai_reviewed: Li
             status = "pass-deterministic; ai-review-pending"
         else:
             status = "pass"
+        groups = []
+        for rid in rule_refs.get(cid, []):
+            group = group_of(rid)
+            if group and group["id"] not in groups:
+                groups.append(group["id"])
         rows.append({"id": cid, "title": chk["title"], "domain": chk["domain"], "scope_rule": chk["scope"][col],
                      "action_here": action, "enforcement": chk["enforcement"], "status": status,
                      "findings": by_check.get(cid, [])[:10], "deterministic_rules": rule_refs.get(cid, [])[:10],
+                     "check_groups": groups,
                      "agent": chk.get("agent"), "note": chk.get("note", "")})
     return rows

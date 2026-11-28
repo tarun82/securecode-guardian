@@ -25,9 +25,9 @@ Useful commands: **SecureCode: Security Review…** (native IDE QuickPicks — w
 VS Code), **Scan…**, **Update This Project**, **Open Report**.
 
 Pickers are **not** chat-model features. Cursor Auto (Composer/Grok) and VS Code Copilot use the same VSIX
-QuickPick UI. If you start with chat `/security-review`, the agent should give you a clickable
-`SecureCode: Security Review…` link (same native pickers). After it finishes, paste the copied AI follow-up
-prompt back into chat for remediation.
+QuickPick UI. Chat `/security-review` keeps that chat open while the IDE asks what to check and where the
+code will be used (Internal Prototype, Internal Store, Limited Partner, Customer, or Open Source). A saved
+scope is not assumed. After the scan, the same chat continues from the brief.
 
 After installing a newer VSIX, run **SecureCode: Update This Project**, then reload.
 

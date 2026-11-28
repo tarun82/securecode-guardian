@@ -188,9 +188,14 @@ async function setScope(folder) {
     vscode.window.showWarningMessage('Install SecureCode Guardian into this project first.');
     return false;
   }
+  const saved = (lib.readJson(path.join(projectKit(folder), 'config.json')) || {}).consumption_scope;
   const picked = await choose(
-    SCOPE_OPTIONS.map(o => ({ label: o.label, description: o.description, id: o.id })),
-    'Where will this be used?', 'Choose one — saved for this project');
+    SCOPE_OPTIONS.map(o => ({
+      label: o.label,
+      description: o.id === saved ? `${o.description} — currently saved` : o.description,
+      id: o.id,
+    })),
+    'Where will this be used?', 'Choose one — Internal Store, Limited Partner, Customer, and the rest');
   const pick = matchOption(picked, SCOPE_OPTIONS);
   if (!pick) return false;
   const r = await scg(path.join(projectKit(folder), 'scg.py'),
@@ -252,7 +257,8 @@ async function scanMenu(opts = {}) {
     if (aiHandoff) writeReviewResult(folder, { status: 'cancelled' });
     return;
   }
-  if (!(await ensureScope(folder))) {
+  // Always ask. A previously saved Internal Store must not be assumed for this review.
+  if (!(await setScope(folder))) {
     if (aiHandoff) writeReviewResult(folder, { status: 'cancelled', reason: 'scope-not-set' });
     return;
   }

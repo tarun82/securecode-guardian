@@ -16,8 +16,8 @@
   tier-based check selection (critical findings always reported).
 - HTML / Markdown reports show **in scope vs out of scope** check groups and guardrails for the chosen use case
   (Internal Prototype, Internal Store, Limited Partner, Customer, Open Source) and any targeted scan focus.
-- Scans wait for in-chat AskQuestion pickers: what to check, then where the code will be used (same chat).
-- VSIX **Scan…** requires focus + scope QuickPicks before running; prompts to update a stale project kit.
+- Security Review asks two native QuickPicks every time — what to check, then where the code will be used — even when a scope was saved earlier. A targeted scan's guardrail tables list only the controls that selection evaluates.
+- `/security-review` keeps the chat open until those pickers finish, then continues from the brief. Works with any model.
 - Eight-agent skill for guided AI review, with evidence verification before AI findings can count.
 - Reports: HTML, Markdown, JSON, SARIF; hash-chained audit log; per-finding and per-domain risk scores.
 - Default IDE adapters: Cursor, VS Code (Copilot), Antigravity, Claude Code, Codex. Opt-in: Windsurf,

@@ -180,17 +180,14 @@ def markdown(report: dict) -> str:
                 L += ["```", r["secure_code"], "```", ""]
             if r.get("validation_steps"):
                 L += ["**Validate:** " + " / ".join(r["validation_steps"]), ""]
-    cov = report["controls_coverage"]
+    from .report_html import _control_rows
+    inn_c, out_c = _control_rows(report["controls_coverage"], report.get("scan", {}).get("only") or [])
     L += ["## Guardrail checklist coverage", "",
           "| Scope | Check | Title | Rule at this scope | Status / why |", "|---|---|---|---|---|"]
-    for c in cov:
-        rule = (c.get("scope_rule") or "").strip()
-        if c["status"] == "not-applicable":
-            L.append(f"| Out | {c['id']} | {c['title']} | {rule or '—'} | not applicable to artifact types |")
-        elif rule.lower().startswith("skip"):
-            L.append(f"| Out | {c['id']} | {c['title']} | {rule or 'Skip'} | Skip at this consumption scope |")
-        else:
-            L.append(f"| In | {c['id']} | {c['title']} | {rule} | {c['status']} |")
+    for a, b, c, why in inn_c:
+        L.append(f"| In | {a} | {b} | {c} | {why} |")
+    for a, b, c, why in out_c:
+        L.append(f"| Out | {a} | {b} | {c} | {why} |")
     L += ["", f"_Generated {report['scan']['started']} by {TOOL_NAME} {VERSION}. Secrets are redacted; raw values are never stored._", ""]
     return "\n".join(L)
 
