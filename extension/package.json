@@ -36,6 +36,7 @@
   },
   "contributes": {
     "commands": [
+      { "command": "securecode.securityReview", "title": "Security Review…", "category": "SecureCode" },
       { "command": "securecode.scanMenu", "title": "Scan…", "category": "SecureCode" },
       { "command": "securecode.scanChanges", "title": "Scan Changed Files", "category": "SecureCode" },
       { "command": "securecode.scanAll", "title": "Scan Whole Project", "category": "SecureCode" },

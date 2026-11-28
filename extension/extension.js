@@ -188,25 +188,68 @@ async function ensureFreshKit(folder) {
   return updateProject();
 }
 
-async function scanMenu() {
+/** Native IDE QuickPicks — model-agnostic (Cursor Auto/Grok/Composer, VS Code Copilot, etc.). */
+async function scanMenu(opts = {}) {
+  const aiHandoff = !!(opts && opts.aiHandoff);
   const folder = needFolder();
   if (!folder) return;
   if (!hasKit(folder)) {
     const pick = await vscode.window.showInformationMessage('SecureCode Guardian is not installed in this project.', 'Install');
-    if (pick === 'Install' && await installProject()) return scanMenu();
+    if (pick === 'Install' && await installProject()) return scanMenu(opts);
     return;
   }
   if (!(await ensureFreshKit(folder))) return;
   const pick = await vscode.window.showQuickPick(
     SCAN_OPTIONS.map(o => ({ label: o.label, detail: o.detail, args: o.args, id: o.id })),
-    { title: 'What do you want to check?', placeHolder: 'Choose one — scan starts after this and the scope question', ignoreFocusOut: true });
+    { title: 'What do you want to check?', placeHolder: 'Native IDE picker — works with any model', ignoreFocusOut: true });
   if (!pick) return;
   if (!(await ensureScope(folder))) return;
   if (pick.id === 'extensions') return checkExtensions(true);
-  return scan(pick.args, true);
+  return scan(pick.args, true, { aiHandoff, focusId: pick.id });
 }
 
-async function scan(args, primed) {
+async function securityReview() {
+  // Canonical entry point: QuickPicks first, then scan, then optional AI follow-up prompt.
+  return scanMenu({ aiHandoff: true });
+}
+
+function aiFollowUpPrompt(folder, focusId) {
+  const scope = (lib.readJson(path.join(projectKit(folder), 'config.json')) || {}).consumption_scope || 'set';
+  return [
+    'SecureCode Guardian AI follow-up (pickers already answered in the IDE — do not ask again).',
+    `scan_focus=${focusId || 'changed'}`,
+    `consumption_scope=${scope}`,
+    'Read only .securecode/out/scg-brief.md. Load only agents listed there.',
+    'Write .securecode/out/ai-findings.json, run: python .securecode/scg.py merge',
+    'Summarize blocking findings and open .securecode/out/scg-report.html.',
+    'Do not call AskQuestion. Do not paste option menus. Do not re-run a full scan unless a fix needs verification.',
+  ].join('\n');
+}
+
+async function offerAiHandoff(folder, focusId) {
+  const prompt = aiFollowUpPrompt(folder, focusId);
+  try { await vscode.env.clipboard.writeText(prompt); } catch (_) { /* clipboard may be unavailable in tests */ }
+  const pick = await vscode.window.showInformationMessage(
+    'Scan finished. For AI review, paste the clipboard prompt into chat (answers already included — any model).',
+    'Open report', 'Copy AI prompt again');
+  if (pick === 'Open report') openReport();
+  if (pick === 'Copy AI prompt again') {
+    try { await vscode.env.clipboard.writeText(prompt); } catch (_) {}
+    vscode.window.showInformationMessage('AI follow-up prompt copied.');
+  }
+  // Best-effort open chat with the prompt prefilled (Cursor / VS Code Copilot); ignore if unsupported.
+  for (const args of [
+    ['workbench.action.chat.open', { query: prompt }],
+    ['workbench.action.chat.open', prompt],
+  ]) {
+    try {
+      await vscode.commands.executeCommand(args[0], args[1]);
+      break;
+    } catch (_) { /* not available in this host */ }
+  }
+}
+
+async function scan(args, primed, opts = {}) {
   const folder = needFolder();
   if (!folder) return;
   if (!hasKit(folder)) {
@@ -219,6 +262,8 @@ async function scan(args, primed) {
     if (!(await ensureScope(folder))) return;
   }
   const argv = Array.isArray(args) ? args : ['scan', args];
+  // Prefer a brief for AI handoff so chat stays token-lean.
+  if (opts.aiHandoff && argv[0] === 'scan' && !argv.includes('--brief')) argv.push('--brief');
   const title = argv.includes('--all') ? 'Scanning the whole project...'
     : argv.includes('--only') ? `Scanning (${argv.slice(argv.indexOf('--only') + 1).join(', ')})...`
       : 'Scanning changed files...';
@@ -242,10 +287,17 @@ async function scan(args, primed) {
     SECURITY_REVIEW_REQUIRED: 'SecureCode: commit allowed; a security review is needed before release (see Problems).',
     BLOCK_COMMIT: `SecureCode: commit would be blocked: ${(d.blocking_findings || []).length} blocking finding(s) (see Problems).`,
   }[d.outcome] || `SecureCode: ${d.outcome}`;
-  const show = d.outcome === 'BLOCK_COMMIT' ? vscode.window.showErrorMessage : d.outcome === 'PASS'
-    ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
-  const pick = await show(text, 'Open report');
-  if (pick === 'Open report') openReport();
+  if (opts.aiHandoff) {
+    const show = d.outcome === 'BLOCK_COMMIT' ? vscode.window.showErrorMessage : d.outcome === 'PASS'
+      ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
+    await show(text);
+    await offerAiHandoff(folder, opts.focusId);
+  } else {
+    const show = d.outcome === 'BLOCK_COMMIT' ? vscode.window.showErrorMessage : d.outcome === 'PASS'
+      ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
+    const pick = await show(text, 'Open report');
+    if (pick === 'Open report') openReport();
+  }
   if (r.code !== 0) log(`scan exit code ${r.code}`);
 }
 
@@ -418,7 +470,7 @@ function refreshStatus() {
   status.text = behind ? '$(shield) SecureCode $(arrow-up)' : '$(shield) SecureCode';
   status.tooltip = pv ? `Project: ${pv}${behind ? ` (update to ${bv} available)` : ''}. Click to choose a scan.`
     : 'SecureCode Guardian is not installed in this project. Click to install.';
-  status.command = pv ? 'securecode.scanMenu' : 'securecode.installProject';
+  status.command = pv ? 'securecode.securityReview' : 'securecode.installProject';
   status.show();
 }
 
@@ -451,7 +503,8 @@ function activate(context) {
     'securecode.installProject': installProject,
     'securecode.updateProject': updateProject,
     'securecode.enableCommitCheck': enableHook,
-    'securecode.scanMenu': scanMenu,
+    'securecode.securityReview': securityReview,
+    'securecode.scanMenu': () => scanMenu({ aiHandoff: false }),
     'securecode.scanChanges': () => scan(['scan', '--changed']),
     'securecode.scanAll': () => scan(['scan', '--all']),
     'securecode.scanSecrets': () => scan(['scan', '--changed', '--only', 'secrets']),

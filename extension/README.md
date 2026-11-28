@@ -11,13 +11,18 @@ and your CI are covered too. The extension makes that kit easier to install, kee
   (your settings, `.securecode/local/` rules and policy, and baseline are kept). Commit the result.
 - **Enables the commit check after cloning**: git hooks are not shared by `git clone`; the extension notices and
   offers to enable it.
-- **Scan…**: pick what to check (changes, secrets, APIs, auth, dependencies, MCP, extensions, or whole project).
-  Findings appear in the Problems panel; **Open Report** shows the full HTML report.
-- **Set Where This Code Will Be Used**: in-IDE picker for consumption scope (same as the chat `single_select`).
+- **Security Review…** (recommended): native IDE QuickPicks for what to check and where it will be used, then
+  scan. Works with **any chat model** (Cursor Auto / Composer / Grok, VS Code Copilot, etc.) because pickers are
+  the editor’s QuickPick UI — not an LLM tool. After the scan you can paste the copied AI follow-up prompt into
+  chat for remediation (answers already included).
+- **Scan…**: same QuickPicks without the AI follow-up handoff. Findings appear in the Problems panel;
+  **Open Report** shows the HTML report.
+- **Set Where This Code Will Be Used**: in-IDE picker for consumption scope.
 - **Updates itself**: checks your release repository once a day and offers to install a newer version (checksum
   verified), then offers to update the open project.
 
-The guided AI review is still `/security-review` in your IDE's chat; the extension does not use AI.
+Chat commands like `/security-review` should defer to **Security Review…** for pickers. The extension does not
+run the LLM; AI follow-up is optional in chat after the native pickers + scan.
 
 ## Settings
 | Setting | Purpose |

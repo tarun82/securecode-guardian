@@ -1,11 +1,15 @@
 ---
-description: SecureCode Guardian — use AskQuestion pickers before any security scan
+description: SecureCode Guardian — model-agnostic pickers via IDE QuickPick
 alwaysApply: true
 ---
 
-When the user asks for a SecureCode Guardian review, security scan, `/security-review`, extension safety check, or similar:
+SecureCode Guardian pickers must work with any model (Cursor Auto / Composer / Grok, VS Code Copilot, Claude, GPT, …).
 
-1. Call the **AskQuestion** tool for `scan_focus` before any `python .securecode/scg.py scan`, `extensions`, or `merge`. Use the exact argument shape in `.securecode/skill/SKILL.md` (title + questions[] with id/prompt/options/allowMultiple).
-2. Run `python .securecode/scg.py context`. If `consumption_scope.source` is already `config`, do **not** ask scope again. Only if still auto, call AskQuestion for `consumption_scope`, then `context --set`.
-3. Never write “Reply with one of these”, never paste a bullet/numbered option menu in chat, and never print JSON hoping for a UI — the AskQuestion tool call is what creates the in-chat picker.
-4. Follow `.securecode/skill/SKILL.md` for the rest of the flow after the tool answers.
+When the user asks for a security review, scan, `/security-review`, or extension check:
+
+1. **Preferred:** tell them to run Command Palette → **SecureCode: Security Review…** (or **Scan…**). Those are native IDE QuickPicks — not chat text, not model-dependent.
+2. If `scan_focus=…` / a focus id is already in the message (including an AI follow-up prompt from the extension), use it. Do not ask again.
+3. Run `python .securecode/scg.py context`. If `consumption_scope.source` is `config`, do not ask scope again.
+4. Never write “Reply with one of these” or paste a bullet/numbered option menu in chat.
+5. AskQuestion is optional only when that tool exists and the user declined the Command Palette path — never required.
+6. Follow `.securecode/skill/SKILL.md` after answers are known.

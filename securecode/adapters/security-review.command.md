@@ -1,21 +1,12 @@
-Run a SecureCode Guardian security review.
+Run a SecureCode Guardian security review. Follow `.securecode/skill/SKILL.md`.
 
-Follow `.securecode/skill/SKILL.md` exactly. **Do not scan yet.**
+**Pickers are model-agnostic.** Do not paste option menus in chat (Composer/Grok/Auto often cannot show AskQuestion).
 
-**First tool call in this turn must be AskQuestion** (the in-chat picker). Do not paste options as chat text.
-
-1. If my request below does not already name a focus, call **AskQuestion** with
-   `title: "SecureCode Guardian"` and one question `id: "scan_focus"`, `allowMultiple: false`,
-   options: changed / secrets / api / auth / deps / mcp / extensions / all (labels from SKILL.md).
-   Then **stop and wait** for the picker answer.
-2. Run `python .securecode/scg.py context`. If `consumption_scope.source` is already `config`, skip scope.
-   Otherwise call **AskQuestion** for `consumption_scope`, wait, then
-   `python .securecode/scg.py context --set consumption_scope=<id>`.
-3. Only after answers: run the matching `python .securecode/scg.py …` command. Read only
-   `.securecode/out/scg-brief.md`.
-4. Load only listed agents, write `ai-findings.json`, run `merge`. Summarize and open
-   `.securecode/out/scg-report.html`. Offer fixes after asking.
-
-Never ask me to open another chat. Never list the options in plain text when AskQuestion is available.
+1. If `$ARGUMENTS` already names a focus (`secrets`, `all`, `scan_focus=…`, etc.), use it.
+   Otherwise tell me once to run **Command Palette → SecureCode: Security Review…** (native IDE QuickPicks;
+   works in Cursor and VS Code with any model), then continue from `.securecode/out/scg-brief.md` after it finishes.
+2. If I paste an “AI follow-up” prompt from the extension, skip all pickers and do brief → agents → `merge` only.
+3. Run `python .securecode/scg.py context` only when needed; if scope source is already `config`, do not ask scope.
+4. Never say “Reply with one of these.”
 
 My request: $ARGUMENTS

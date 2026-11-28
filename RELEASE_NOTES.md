@@ -21,13 +21,13 @@ Full documentation lives in the repository README after install, and in the clon
 4. Command Palette → **SecureCode: Install into This Project**.
 5. Commit `.securecode/` and the IDE files so your team shares the same version.
 
-Useful commands: **SecureCode: Scan…** (asks what to check, then where the code will be used, then scans),
-**Update This Project**, **Open Report**.
+Useful commands: **SecureCode: Security Review…** (native IDE QuickPicks — works with any model in Cursor or
+VS Code), **Scan…**, **Update This Project**, **Open Report**.
 
-After installing a newer VSIX, run **SecureCode: Update This Project** so `.securecode/` and the chat skill
-pick up the new HTML report and in-chat pickers. Re-run a scan to regenerate `scg-report.html`.
+Pickers are **not** chat-model features. Cursor Auto (Composer/Grok) and VS Code Copilot use the same VSIX
+QuickPick UI. After **Security Review…**, paste the copied AI follow-up prompt into chat if you want remediation.
 
-In AI chat type `/security-review` — the agent must AskQuestion for focus and scope **before** scanning.
+After installing a newer VSIX, run **SecureCode: Update This Project**, then reload.
 
 ## Option B — Zip (terminal / any editor)
 

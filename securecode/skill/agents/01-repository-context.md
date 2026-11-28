@@ -12,8 +12,9 @@
   deployment, data classification, auth model, LLM usage, autonomy tier, lethal trifecta).
 
 ## Steps
-1. If `consumption_scope` needs confirmation, call the **AskQuestion** tool in this chat (picker UI) and **wait**.
-   Never paste options as plain chat text. Never tell the user to open another chat.
+1. If `consumption_scope` needs confirmation, prefer **Command Palette → SecureCode: Set Where This Code Will Be Used**
+   (native IDE QuickPick — model-agnostic). Or call AskQuestion only if that tool exists. Never paste options as
+   plain chat text. Never tell the user to open another chat.
    ```json
    {
      "title": "SecureCode Guardian",

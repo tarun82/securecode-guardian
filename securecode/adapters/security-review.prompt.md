@@ -3,15 +3,12 @@ mode: agent
 description: SecureCode Guardian - pre-commit security review with traceability and fixes
 tools: ['runCommands', 'codebase', 'editFiles']
 ---
-Run a SecureCode Guardian security review. Follow `.securecode/skill/SKILL.md` exactly.
+Run a SecureCode Guardian security review. Follow `.securecode/skill/SKILL.md`.
 
-**Do not run any scan until I have answered via the AskQuestion picker.**
+**VS Code / Copilot:** pickers come from the SecureCode extension, not from the chat model.
+Prefer **Command Palette → SecureCode: Security Review…** (native QuickPick). Same VSIX works in Cursor.
 
-1. If I did not name a focus, your first action is the **AskQuestion** tool (`scan_focus`, allowMultiple false,
-   options from SKILL.md). Do not paste a menu in chat. Wait for the picker.
-2. Run `python .securecode/scg.py context`. If scope source is already `config`, skip. Otherwise AskQuestion
-   (`consumption_scope`), wait, then `python .securecode/scg.py context --set consumption_scope=<id>`.
-3. Then run the matching scan; read only `.securecode/out/scg-brief.md`.
-4. Agents → `ai-findings.json` → `merge` → summarize; open `.securecode/out/scg-report.html`.
+If focus/scope are already in this prompt (or an extension AI follow-up was pasted), do not ask again —
+read `.securecode/out/scg-brief.md`, run listed agents, `merge`, summarize, open the HTML report.
 
-Never send me to another chat. Never write “Reply with one of these”.
+Never paste “Reply with one of these” option menus in chat.
