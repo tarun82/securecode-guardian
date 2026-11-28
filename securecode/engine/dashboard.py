@@ -80,6 +80,14 @@ def render(summary: dict, chain: dict, repo_name: str) -> str:
                      (("latest outcome", last.get("outcome")), ("risk score", last.get("risk_score")), ("open findings", last.get("open")),
                       ("critical+high", last.get("critical", 0) + last.get("high", 0)),
                       ("outcomes", ", ".join(f"{k} {v}" for k, v in summary["outcomes"].items())))))
+    H.append("<h2>How to read these numbers</h2><ul>"
+             "<li><b>Outcome</b> is the decision. BLOCK COMMIT fails the commit hook. SECURITY REVIEW REQUIRED means a person must look. "
+             "PASS WITH WARNINGS allows the commit and still has warnings. PASS has nothing gating.</li>"
+             "<li><b>Risk score</b> (0-100) adds severity weights of open findings whose action is not info "
+             "(critical 40, high 15, medium 5, low 1), multiplies by 1 + (tier - 1) x 0.1, and caps at 100. "
+             "It is how much gated risk is open, not a pass or fail by itself.</li>"
+             "<li><b>Open</b> is the count of open findings in that scan. <b>Fixed since last full scan</b> is how many of those "
+             "fingerprints were gone on the next full scan.</li></ul>")
     H.append("<h2>Risk score</h2>" + _svg(rows, ["risk_score"]))
     H.append("<h2>Open findings by severity</h2>" + _svg(rows, list(SEVS)))
     H.append("<h2>Most frequent rules</h2><table><tr><th>Rule</th><th>Occurrences</th></tr>" +

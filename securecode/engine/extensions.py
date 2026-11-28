@@ -34,6 +34,9 @@ MALICIOUS_LIST = "https://main.vscode-cdn.net/extensions/marketplace.json"
 SKIP_DIRS = {"test", "tests", "__tests__", ".git", "typings", "@types", "docs", "examples"}
 CODE_EXT = (".js", ".cjs", ".mjs")
 NATIVE_EXT = (".node", ".exe", ".dll", ".so", ".dylib")
+# This product. An installed copy is sideloaded, so reviewing it flags our own scanner.
+SELF_ID = "pqe-security.securecode-guardian"
+
 FLAG_LABELS = {
     "known_malicious": "Known malicious (VS Code Marketplace takedown list)",
     "denied_by_policy": "Denied by organisation policy",
@@ -531,7 +534,9 @@ def run(repo: Optional[Path], online: bool = False, editors: List[str] = None, e
     exts = inventory(home, editors, extra)
     if only:
         exts = [e for e in exts if any(fnmatchcase(e["id"], p.lower()) for p in only)]
-    recs = recommended(repo) if repo else []
+    omitted_self = any(e["id"] == SELF_ID for e in exts)
+    exts = [e for e in exts if e["id"] != SELF_ID]
+    recs = [i for i in (recommended(repo) if repo else []) if i != SELF_ID]
     installed_ids = {e["id"] for e in exts}
     sp = state_path() if home is None else home / ".securecode" / "extensions-state.json"
     state = read_json(sp, {}) or {}
@@ -586,7 +591,9 @@ def run(repo: Optional[Path], online: bool = False, editors: List[str] = None, e
                     "medium": sum(r["attention"] == "Medium" for r in results), "low": sum(r["attention"] == "Low" for r in results),
                     "red_flags": sum(len(r["red_flags"]) for r in results)},
         "extensions": results, "repo_recommendations": rec_out,
-        "note": "Advisory only; never blocks a commit. Permissions are static hints from shipped code, not runtime proof.",
+        "omitted_self": omitted_self,
+        "note": "Advisory only; never blocks a commit. Permissions are static hints from shipped code, not runtime proof."
+        + (" SecureCode Guardian is this scanner and is not included." if omitted_self else ""),
     }
 
 
@@ -703,7 +710,8 @@ def check(ids: List[str] = None, vsix: List[str] = None, editor: str = "vscode",
                           "market": market, "path": str(dest), "source": "vsix" if kind == "vsix" else "gallery",
                           "local_publisher_id": None, "local_publisher_name": None, "installed": None, "manifest": man,
                           "pre_install": True, "origin": val if kind == "vsix" else None})
-        found = [x for x in items if not x.get("missing")]
+        found = [x for x in items if not x.get("missing") and x.get("id") != SELF_ID]
+        omitted_self = any(x.get("id") == SELF_ID and not x.get("missing") for x in items)
         rep = reputation(sorted({x["id"] for x in items})) if online and items else {}
         malicious = rep.get("_malicious", set())
         sp = state_path() if home is None else home / ".securecode" / "extensions-state.json"
@@ -729,8 +737,9 @@ def check(ids: List[str] = None, vsix: List[str] = None, editor: str = "vscode",
         "summary": {"extensions": len(results), "high": sum(r["attention"] == "High" for r in results),
                     "medium": sum(r["attention"] == "Medium" for r in results), "low": sum(r["attention"] == "Low" for r in results),
                     "red_flags": sum(len(r["red_flags"]) for r in results)},
-        "extensions": results, "repo_recommendations": [], "problems": problems,
-        "note": "Pre-install check: the package was analysed without installing it. Advisory only; permissions are static hints.",
+        "extensions": results, "repo_recommendations": [], "problems": problems, "omitted_self": omitted_self,
+        "note": "Pre-install check: the package was analysed without installing it. Advisory only; permissions are static hints."
+        + (" SecureCode Guardian is this scanner and is not included." if omitted_self else ""),
     }
 
 
@@ -740,17 +749,70 @@ def _box(v) -> str:
     return "[x]" if v else "[ ]"
 
 
+EXTENSION_GLOSSARY_INTRO = (
+    "Read Attention first. It is the decision. Trust is the publisher (higher is safer). "
+    "Risk is what the extension can do (higher means more access). "
+    "Risk 100 with Trust 100 and no red flags is Low attention. "
+    "The same capabilities with a low Trust, or any red flag, are Medium or High."
+)
+
+# Kept next to assess(). Trust starts at 20 when the extension is listed online.
+# Risk adds each detected capability, then 20 per red flag, and is capped at 100.
+EXTENSION_GLOSSARY = [
+    ("Attention",
+     "What to do with this row: High, Medium, or Low.",
+     "High: known malicious, denied by policy, two or more red flags, or (when online) risk is 60 or more and trust is under 50. Medium: any red flag, or risk is 40 or more with trust under 70, or trust is under 40. Otherwise Low. An extension on the allow list is Low unless it is already High.",
+     "Attention is the decision. Do not sort your worry by the Risk number alone. A powerful extension from a trusted publisher stays Low."),
+    ("Trust",
+     "0 to 100. How established and identifiable the publisher is. Higher is safer.",
+     "Listed online: start at 20. Add 20 if the publisher is verified and 10 if the domain is verified. Installs add 20 at 1,000,000 or more, 15 at 100,000, 8 at 10,000, 3 at 1,000. Rating adds 10 when it is 4 or more with at least 20 ratings, 5 when it is 3.5 or more with at least 5 ratings, and subtracts 10 when it is under 3 with at least 10 ratings. Updated within a year adds 8; not updated in 2 years subtracts 10. Published more than a year adds 5; newer than 90 days subtracts 10. A source repository adds 8 and a licence adds 4. An archived GitHub repo subtracts 15. Each red flag subtracts 10. Not in any marketplace, or known malicious, is capped at 10. A first-party editor extension with no public listing starts at 80. Offline with no listing starts at 30, plus 10 if it came from a gallery. Clamped to 0-100.",
+     "Trust is about the publisher, not the permissions. 100 is a verified, widely used, maintained publisher. 10 means sideloaded or no longer listed."),
+    ("Risk",
+     "0 to 100. How much the extension is able to touch, from static hints in the shipped code. Higher means more capability, not that the publisher is hostile.",
+     "Add the weight of each capability found: read files 2, write files 3, delete files 5, execute commands 10, spawn processes 5, clipboard 5, terminal 5, browser 3, network 5, credentials 15, environment variables 2, reads the whole environment 10. Data flows: sends data externally 5, unknown APIs 10, telemetry 2, cloud upload 10, analytics 5, prompt forwarding 10, code upload 20. Also add 5 if it activates on startup, 5 if it runs in untrusted workspaces, 5 if it ships native binaries, 15 if it is a sideloaded VSIX, and 20 for each red flag. Cap at 100.",
+     "A trusted publisher can score 100 and stay Low attention. Risk 32 with one red flag is Medium, because the publisher signal failed even though the extension itself does little."),
+    ("Red flag",
+     "A specific fact about the publisher or the install.",
+     "Each flag subtracts 10 from Trust and adds 20 to Risk. One flag is enough for Medium attention. Two or more, or known-malicious or a policy deny, is High. Not found in any marketplace also caps Trust at 10.",
+     "Flags are the reason a low-capability extension can still need a look, and the reason a sideloaded extension is not treated as trusted."),
+    ("Permissions and data flows",
+     "Checkboxes for capabilities the static scan saw in the shipped JavaScript.",
+     "A checked box means a code pattern matched (for example child_process, a credential file, or a POST of editor text). It is a hint, not proof the extension does that on every run. Minified or native code can hide behaviour.",
+     "Use the checked boxes to see why Risk is high, then decide whether that publisher should have those capabilities."),
+]
+
+
+def _shown(rep: dict):
+    """Drop this scanner from a report, including one written before that filter existed."""
+    exts = [r for r in rep.get("extensions") or [] if r.get("id") != SELF_ID]
+    recs = [r for r in rep.get("repo_recommendations") or [] if r.get("id") != SELF_ID]
+    omitted = bool(rep.get("omitted_self")) or len(exts) != len(rep.get("extensions") or [])
+    summary = {
+        "extensions": len(exts),
+        "high": sum(r["attention"] == "High" for r in exts),
+        "medium": sum(r["attention"] == "Medium" for r in exts),
+        "low": sum(r["attention"] == "Low" for r in exts),
+        "red_flags": sum(len(r["red_flags"]) for r in exts),
+    }
+    note = rep.get("note") or ""
+    if omitted and "not included" not in note:
+        note = (note + " SecureCode Guardian is this scanner and is not included.").strip()
+    return exts, recs, summary, note
+
+
 def markdown(rep: dict) -> str:
-    s = rep["summary"]
+    from .report_html import glossary_md
+    exts, recs, s, note = _shown(rep)
     L = ["# IDE extension review", "",
          f"Generated {rep['generated']} | {'online' if rep['online'] else 'offline (run with --online for reputation data)'} | "
          f"editors: {', '.join(rep['editors_found']) or 'none found'}", "",
-         f"**{s['extensions']} extensions:** {s['high']} high, {s['medium']} medium, {s['low']} low attention; {s['red_flags']} red flags.", "",
-         "| Attention | Extension | Editor | Trust | Risk | Red flags |", "|---|---|---|---|---|---|"]
-    for r in rep["extensions"]:
+         f"**{s['extensions']} extensions:** {s['high']} high, {s['medium']} medium, {s['low']} low attention; {s['red_flags']} red flags.", ""]
+    L += glossary_md(EXTENSION_GLOSSARY_INTRO, EXTENSION_GLOSSARY)
+    L += ["| Attention | Extension | Editor | Trust | Risk | Red flags |", "|---|---|---|---|---|---|"]
+    for r in exts:
         L.append(f"| {r['attention']} | `{r['id']}` {r['version']} | {r['editor']} | {r['trust_score']} | {r['risk_score']} | "
                  f"{'; '.join(r['red_flags']) or '-'} |")
-    for r in rep["extensions"]:
+    for r in exts:
         rp = r["reputation"]
         L += ["", f"## {r['name']} (`{r['id']}` {r['version']}, {r['editor']}) - {r['attention']} attention", "",
               f"- Publisher Trust Score: {rp['publisher_trust_score']}/100 ({rp['publisher']}"
@@ -774,19 +836,19 @@ def markdown(rep: dict) -> str:
             L += [f"Unknown API hosts: {', '.join(r['evidence']['calls_unknown_apis'])}"]
         if r["advice"]:
             L += ["", "**What to do:** " + " ".join(r["advice"])]
-    if rep["repo_recommendations"]:
+    if recs:
         L += ["", "## Extensions recommended by this repository", "", "| Extension | Installed | Marketplace | Verified | Flags |", "|---|---|---|---|---|"]
-        for x in rep["repo_recommendations"]:
+        for x in recs:
             fl = ", ".join(k for k in ("known_malicious", "denied_by_policy") if x[k]) or "-"
             L.append(f"| `{x['id']}` | {'yes' if x['installed'] else 'no'} | {x['marketplace']} | {x['publisher_verified']} | {fl} |")
-    L += ["", f"_{rep['note']} Evidence for every checkbox is in scg-extensions.json._", ""]
+    L += ["", f"_{note} Evidence for every checkbox is in scg-extensions.json._", ""]
     return "\n".join(L)
 
 
 def html(rep: dict) -> str:
     from html import escape as e
-    from .report_html import CSS
-    s = rep["summary"]
+    from .report_html import CSS, glossary_html
+    exts, _, s, note = _shown(rep)
     H = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
          f"<title>IDE extension review</title><style>{CSS}"
          ".ok{color:var(--low)}.no{color:var(--faint)}.flag{color:var(--crit);font-weight:600}"
@@ -796,16 +858,17 @@ def html(rep: dict) -> str:
          "<h1>IDE extension review</h1>",
          f"<p class='sub'>{e(rep['generated'])} · {'online' if rep['online'] else 'offline — run with --online for reputation data'} · "
          f"{s['extensions']} extensions: <b>{s['high']} high</b>, {s['medium']} medium, {s['low']} low; {s['red_flags']} red flags</p></section>",
+         glossary_html(EXTENSION_GLOSSARY_INTRO, EXTENSION_GLOSSARY),
          "<section class='section'><div class='panel'><table><thead><tr><th>Attention</th><th>Extension</th><th>Editor</th>"
          "<th>Trust</th><th>Risk</th><th>Red flags</th></tr></thead><tbody>"]
-    for r in rep["extensions"]:
+    for r in exts:
         H.append(f"<tr><td>{e(r['attention'])}</td><td><code>{e(r['id'])}</code> {e(r['version'])}</td><td>{e(r['editor'])}</td>"
                  f"<td>{r['trust_score']}</td><td>{r['risk_score']}</td><td class='flag'>{e('; '.join(r['red_flags']))}</td></tr>")
     H.append("</tbody></table></div></section><section class='section findings'>")
 
     def boxes(d):
         return "".join(f"<li class='{'ok' if v else 'no'}'>{'&#9745;' if v else '&#9744;'} {e(k)}</li>" for k, v in d.items())
-    for r in rep["extensions"]:
+    for r in exts:
         rp = r["reputation"]
         rows = "".join(f"<tr><th>{e(k)}</th><td>{e(str(rp[f]))}</td></tr>" for k, f in (
             ("Publisher Trust Score", "publisher_trust_score"), ("Publisher", "publisher"), ("Publisher Popularity", "publisher_popularity"),
@@ -819,7 +882,7 @@ def html(rep: dict) -> str:
                  f"<div class='panel'><table>{rows}</table></div>"
                  f"<h4>Permissions</h4><ul>{boxes(r['permissions'])}</ul><h4>Data flows</h4><ul>{boxes(r['data_flows'])}</ul>"
                  f"<h4>Red flags</h4><ul>{flags}</ul><div class='actions'>{e(' '.join(r['advice']))}</div></div></details>")
-    H.append(f"</section><p class='foot'>{e(rep['note'])}</p></div></body></html>")
+    H.append(f"</section><p class='foot'>{e(note)}</p></div></body></html>")
     return "".join(H)
 
 
@@ -834,7 +897,7 @@ def write(rep: dict, out: Path) -> Dict[str, Path]:
 
 
 def console(rep: dict, paths: Dict[str, Path], limit: int = 12) -> str:
-    s = rep["summary"]
+    exts, _, s, _ = _shown(rep)
     if rep.get("mode") == "pre-install":
         L = [f"SecureCode Guardian extension check (before install): {s['extensions']} checked | high {s['high']} | "
              f"medium {s['medium']} | low {s['low']} | red flags {s['red_flags']}" + ("" if rep["online"] else " | offline")]
@@ -843,7 +906,7 @@ def console(rep: dict, paths: Dict[str, Path], limit: int = 12) -> str:
              f"high {s['high']} | medium {s['medium']} | low {s['low']} | red flags {s['red_flags']}"
              + ("" if rep["online"] else " | offline: add --online for reputation")]
     L += [f"  problem: {p}" for p in rep.get("problems", [])]
-    for r in rep["extensions"][:limit]:
+    for r in exts[:limit]:
         perms = [k for k, v in {**r["permissions"], **r["data_flows"]}.items() if v and k not in ("Read Files", "Access Environment Variables")]
         L.append(f"  {r['attention']:<6} trust {r['trust_score']:>3} risk {r['risk_score']:>3}  {r['id']} ({r['editor']})"
                  + (f"  FLAGS: {'; '.join(r['red_flags'])}" if r["red_flags"] else "")

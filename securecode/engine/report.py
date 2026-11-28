@@ -149,6 +149,8 @@ def markdown(report: dict) -> str:
          f"- Context: {_ctx_line(ctx)}",
          f"- Risk score **{rs['repository_risk_score']}/100** | security debt {rs['security_debt_index']}/100 | open {rs['open']} "
          f"(critical {rs['by_severity']['critical']}, high {rs['by_severity']['high']}, medium {rs['by_severity']['medium']}, low {rs['by_severity']['low']})", ""]
+    from .report_html import SCAN_GLOSSARY, SCAN_GLOSSARY_INTRO, glossary_md
+    L += glossary_md(SCAN_GLOSSARY_INTRO, SCAN_GLOSSARY)
     L += _classification_md(ctx, report["scan"], rs)
     if ctx.get("needs_confirmation"):
         L += [f"> Context needs confirmation: {', '.join(ctx['needs_confirmation'])}. Run `python .securecode/scg.py context --set consumption_scope=<internal-proto|internal-store|limited-partner|customer|open-source>`", ""]

@@ -91,6 +91,8 @@ summary::-webkit-details-marker{display:none}
 .scope-col .empty{padding:14px;color:var(--muted);font-size:13px}
 .tag-in{background:rgba(52,211,153,.18);color:#86efac}
 .tag-out{background:rgba(100,116,139,.25);color:#cbd5e1}
+.glossary td{vertical-align:top;font-size:13px}
+.glossary td:first-child{white-space:nowrap}
 @media (max-width:860px){.scope-grid{grid-template-columns:1fr}}
 @media print{
   body{background:#fff;color:#111}
@@ -103,6 +105,83 @@ summary::-webkit-details-marker{display:none}
   summary{grid-template-columns:1fr} .kv{grid-template-columns:1fr}
 }
 """
+
+
+def glossary_html(intro: str, rows: List[Tuple[str, str, str, str]]) -> str:
+    """Term, meaning, calculation, and why it matters. Shared by every HTML report."""
+    body = "".join(
+        f"<tr><td><b>{e(term)}</b></td><td>{e(means)}</td><td>{e(calc)}</td><td>{e(why)}</td></tr>"
+        for term, means, calc, why in rows)
+    return ("<section class='section' id='glossary'><h2>How to read this report</h2>"
+            f"<p class='sub' style='margin-top:0'>{e(intro)}</p>"
+            "<div class='panel glossary' style='overflow-x:auto'><table><thead><tr>"
+            "<th>Term</th><th>What it means</th><th>How it is calculated</th><th>Why it matters</th>"
+            f"</tr></thead><tbody>{body}</tbody></table></div></section>")
+
+
+def glossary_md(intro: str, rows: List[Tuple[str, str, str, str]]) -> List[str]:
+    L = ["## How to read this report", "", intro, "",
+         "| Term | What it means | How it is calculated | Why it matters |", "|---|---|---|---|"]
+    for term, means, calc, why in rows:
+        cells = [c.replace("|", "/") for c in (term, means, calc, why)]
+        L.append("| " + " | ".join(cells) + " |")
+    L.append("")
+    return L
+
+
+SCAN_GLOSSARY_INTRO = (
+    "Read the outcome first. It is the decision. The risk scores explain how serious the findings are; "
+    "they do not, by themselves, block a commit. The action on each finding does."
+)
+
+# Kept next to the formulas in policy.decide / score_findings. Severity weights: critical 40, high 15,
+# medium 5, low 1, info 0. Finding bases: critical 90, high 70, medium 45, low 20, info 5.
+SCAN_GLOSSARY: List[Tuple[str, str, str, str]] = [
+    ("Outcome",
+     "The decision for this scan.",
+     "BLOCK COMMIT when any open finding's action is block. SECURITY REVIEW REQUIRED when one needs a person and nothing blocks. PASS WITH WARNINGS when the open items are warnings only. PASS when nothing open warns, needs review, or blocks.",
+     "BLOCK COMMIT fails the commit hook. The other three outcomes allow the commit. A review or a warning is still something to read."),
+    ("Action",
+     "What this use case does about one finding: block, review, warn, or info.",
+     "Starts from the severity at the chosen use case, then follows that finding's guardrail cell (Block, Warn, or Skip). Critical findings always block. A high-confidence hardcoded secret blocks. Confidence under 0.5 cannot block and becomes review. An AI finding without verified evidence cannot block.",
+     "Action is the gate. A High finding can warn on an internal prototype and block for a customer."),
+    ("Severity",
+     "How bad the issue is if the match is real: critical, high, medium, low, or info.",
+     "Repository score weights: critical 40, high 15, medium 5, low 1, info 0.",
+     "Severity is the size of the issue. Action is what your use case does about it."),
+    ("Repository risk score",
+     "One number, 0 to 100, for the open findings this scan is gating.",
+     "Add the severity weights of open findings whose action is not info. Multiply by 1 + (tier - 1) x 0.1. Cap at 100. One High finding at T3 is 15 x 1.2 = 18.",
+     "This is the headline on the report. It grows with more, or more severe, gated findings and with a higher tier. Info and accepted findings are not in it."),
+    ("Finding risk score",
+     "A 0 to 100 rank for a single finding.",
+     "Start from a severity base (critical 90, high 70, medium 45, low 20, info 5) times (0.6 + 0.4 x confidence). Add (tier - 1) x 2 and an exposure bonus: internal network +1, VPN +2, external access +4, public API +6, internet or multi-tenant +8. Add 5 when the finding is checklist G4 (model output is executed). Subtract 15 in test code. Findings that are not open are multiplied by 0.3. Cap at 0 to 100.",
+     "Use it to order findings. The action, not this number, decides whether the commit is blocked."),
+    ("Confidence",
+     "How sure the rule is that the match is real, from 0 to 1.",
+     "Each rule sets its own confidence. Below 0.5, a block is lowered to review.",
+     "A low-confidence match still appears, and it will not fail the commit by itself."),
+    ("Security tier",
+     "T1 to T5. How widely this code is exposed, and therefore how much of the check catalog runs.",
+     "Derived from distribution, exposure, and data classification. A group's tier must be at or below the project tier for that group to run. Critical findings are reported at every tier.",
+     "A higher tier turns more check groups on. It does not hide a critical finding on a lower tier."),
+    ("Use case",
+     "Who will run this code: Internal Prototype, Internal Store, Limited Partner, Customer, or Open Source.",
+     "You confirm it in the Security Review picker. It selects the Block, Warn, or Skip cell on each guardrail.",
+     "The same finding can be skipped for a prototype and blocking for a customer."),
+    ("In scope and out of scope",
+     "In scope means this scan applied the check or guardrail, and it can block or warn. Out of scope means it was intentionally not applied.",
+     "A full scan uses the tier and the use-case Skip cells. A targeted scan (for example Secrets) keeps only the guardrails those check groups evaluate. Everything else is listed as out of scope for this selection.",
+     "Out of scope is not a pass. It is a check this review did not run."),
+    ("Security debt",
+     "0 to 100. Risk you have already accepted.",
+     "Half the severity weight of baselined, suppressed, or open warn and info findings, capped at 100.",
+     "Debt is leftover risk, not a new block."),
+    ("Domain score",
+     "The repository risk formula counted only inside one area, such as dependency, agent, MCP, or supply chain.",
+     "Same weights and tier factor as the repository score, using only findings whose rule belongs to that domain.",
+     "A high domain score shows where the gated findings sit, even when the headline score is moderate."),
+]
 
 
 def _badge(cls: str, text: str = None) -> str:
@@ -266,9 +345,11 @@ def render(report: dict) -> str:
             f"<div class='card'><div class='lbl'>{e(a)}</div><div class='val'>{e(b)}</div>"
             f"<div class='hint'>{e(c)}</div></div>" for a, b, c in cards) + "</div>",
         "<nav class='toc section' aria-label='Sections'>",
+        "<a href='#glossary'>How to read this report</a>"
         "<a href='#classification'>Classification</a><a href='#scope'>In / out of scope</a>"
         "<a href='#findings'>Findings</a><a href='#checklist'>Checklist</a>"
         + ("<a href='#actions'>Required actions</a>" if d.get("required_actions") else "") + "</nav>",
+        glossary_html(SCAN_GLOSSARY_INTRO, SCAN_GLOSSARY),
     ]
 
     H.append("<section class='section' id='classification'><h2>Classification</h2><div class='panel'>")
