@@ -141,15 +141,57 @@ const SCAN_OPTIONS = [
   { id: 'all', label: 'Whole project (full audit)', detail: 'Every file', args: ['scan', '--all'] },
 ];
 
+function matchOption(pick, options) {
+  if (!pick) return undefined;
+  // Cursor's quick-pick can drop custom fields (id, args). Always resolve from the label.
+  return options.find(o => pick.id && o.id === pick.id) || options.find(o => o.label === pick.label);
+}
+
+function choose(items, title, placeHolder) {
+  if (typeof vscode.window.createQuickPick !== 'function') {
+    return vscode.window.showQuickPick(items, { title, placeHolder, ignoreFocusOut: true });
+  }
+  return new Promise(resolve => {
+    const qp = vscode.window.createQuickPick();
+    qp.title = title;
+    qp.placeholder = placeHolder;
+    qp.ignoreFocusOut = true;
+    qp.matchOnDetail = true;
+    qp.items = items;
+    let settled = false;
+    const finish = (item) => {
+      if (settled) return;
+      settled = true;
+      try { qp.hide(); } catch (_) { /* already hidden */ }
+      try { qp.dispose(); } catch (_) { /* already disposed */ }
+      resolve(item);
+    };
+    qp.onDidAccept(() => finish(qp.selectedItems && qp.selectedItems[0]));
+    qp.onDidHide(() => finish(undefined));
+    qp.show();
+  });
+}
+
+function writeReviewResult(folder, payload) {
+  try {
+    const dir = path.join(projectKit(folder), 'out');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'review-result.json'), JSON.stringify(payload));
+  } catch (e) {
+    log(`Could not write review result: ${e.message}`);
+  }
+}
+
 async function setScope(folder) {
   folder = folder || needFolder();
   if (!folder || !hasKit(folder)) {
     vscode.window.showWarningMessage('Install SecureCode Guardian into this project first.');
     return false;
   }
-  const pick = await vscode.window.showQuickPick(
+  const picked = await choose(
     SCOPE_OPTIONS.map(o => ({ label: o.label, description: o.description, id: o.id })),
-    { title: 'Where will this be used?', placeHolder: 'Choose one — saved for this project', ignoreFocusOut: true });
+    'Where will this be used?', 'Choose one — saved for this project');
+  const pick = matchOption(picked, SCOPE_OPTIONS);
   if (!pick) return false;
   const r = await scg(path.join(projectKit(folder), 'scg.py'),
     ['context', '--set', `consumption_scope=${pick.id}`], folder, 'Saving scope...');
@@ -198,13 +240,27 @@ async function scanMenu(opts = {}) {
     if (pick === 'Install' && await installProject()) return scanMenu(opts);
     return;
   }
-  if (!(await ensureFreshKit(folder))) return;
-  const pick = await vscode.window.showQuickPick(
-    SCAN_OPTIONS.map(o => ({ label: o.label, detail: o.detail, args: o.args, id: o.id })),
-    { title: 'What do you want to check?', placeHolder: 'Native IDE picker — works with any model', ignoreFocusOut: true });
-  if (!pick) return;
-  if (!(await ensureScope(folder))) return;
-  if (pick.id === 'extensions') return checkExtensions(true);
+  if (!(await ensureFreshKit(folder))) {
+    if (aiHandoff) writeReviewResult(folder, { status: 'cancelled', reason: 'kit-not-updated' });
+    return;
+  }
+  const picked = await choose(
+    SCAN_OPTIONS.map(o => ({ label: o.label, detail: o.detail, id: o.id })),
+    'What do you want to check?', 'Choose one — the scan starts after this');
+  const pick = matchOption(picked, SCAN_OPTIONS);
+  if (!pick) {
+    if (aiHandoff) writeReviewResult(folder, { status: 'cancelled' });
+    return;
+  }
+  if (!(await ensureScope(folder))) {
+    if (aiHandoff) writeReviewResult(folder, { status: 'cancelled', reason: 'scope-not-set' });
+    return;
+  }
+  if (pick.id === 'extensions') {
+    const ran = await checkExtensions(true);
+    if (aiHandoff) writeReviewResult(folder, ran ? { status: 'ok', focus: 'extensions' } : { status: 'cancelled' });
+    return;
+  }
   return scan(pick.args, true, { aiHandoff, focusId: pick.id });
 }
 
@@ -275,6 +331,7 @@ async function scan(args, primed, opts = {}) {
   }
   const report = lib.readJson(path.join(projectKit(folder), 'out', 'scg-report.json'));
   if (!report || !report.decision) {
+    if (opts.aiHandoff) writeReviewResult(folder, { status: 'error', focus: opts.focusId || '' });
     output.show(true);
     vscode.window.showErrorMessage('The scan did not produce a report. See the output panel.');
     return;
@@ -288,6 +345,11 @@ async function scan(args, primed, opts = {}) {
     BLOCK_COMMIT: `SecureCode: commit would be blocked: ${(d.blocking_findings || []).length} blocking finding(s) (see Problems).`,
   }[d.outcome] || `SecureCode: ${d.outcome}`;
   if (opts.aiHandoff) {
+    writeReviewResult(folder, {
+      status: 'ok', focus: opts.focusId || 'changed',
+      scope: (lib.readJson(path.join(projectKit(folder), 'config.json')) || {}).consumption_scope || '',
+      outcome: d.outcome,
+    });
     const show = d.outcome === 'BLOCK_COMMIT' ? vscode.window.showErrorMessage : d.outcome === 'PASS'
       ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
     await show(text);
@@ -303,27 +365,32 @@ async function scan(args, primed, opts = {}) {
 
 async function checkExtensions(primed) {
   const folder = needFolder();
-  if (!folder) return;
+  if (!folder) return false;
   if (!hasKit(folder)) {
     const pick = await vscode.window.showInformationMessage('SecureCode Guardian is not installed in this project.', 'Install');
     if (pick === 'Install' && await installProject()) return checkExtensions();
-    return;
+    return false;
   }
   if (!primed) {
-    if (!(await ensureFreshKit(folder))) return;
-    if (!(await ensureScope(folder))) return;
+    if (!(await ensureFreshKit(folder))) return false;
+    if (!(await ensureScope(folder))) return false;
   }
-  const online = await vscode.window.showQuickPick(
-    [{ label: 'Offline (local code only)', value: false },
-     { label: 'Online (publisher trust, downloads, ratings)', value: true, description: 'Sends extension IDs to marketplaces' }],
-    { title: 'Check installed IDE extensions', ignoreFocusOut: true });
-  if (!online) return;
-  const args = ['extensions'].concat(online.value ? ['--online'] : []);
+  const onlinePick = await choose(
+    [{ label: 'Offline (local code only)', id: 'offline' },
+     { label: 'Online (publisher trust, downloads, ratings)', id: 'online', detail: 'Sends extension IDs to marketplaces' }],
+    'Check installed IDE extensions', 'Choose one');
+  const online = matchOption(onlinePick, [
+    { id: 'offline', label: 'Offline (local code only)' },
+    { id: 'online', label: 'Online (publisher trust, downloads, ratings)' },
+  ]);
+  if (!online) return false;
+  const args = ['extensions'].concat(online.id === 'online' ? ['--online'] : []);
   await scg(path.join(projectKit(folder), 'scg.py'), args, folder, 'Checking extensions...');
   const html = path.join(projectKit(folder), 'out', 'scg-extensions.html');
   const pick = await vscode.window.showInformationMessage('Extension check finished.', 'Open report', 'Show output');
   if (pick === 'Open report' && fs.existsSync(html)) vscode.env.openExternal(vscode.Uri.file(html));
   if (pick === 'Show output') output.show(true);
+  return true;
 }
 
 function showDiagnostics(folder, report) {
@@ -503,7 +570,10 @@ function watchReviewRequests() {
     if (busy || !uri || uri.scheme !== 'file') return;
     busy = true;
     try {
-      await securityReview();
+      await vscode.commands.executeCommand('securecode.securityReview');
+    } catch (e) {
+      log(e.stack || e.message);
+      vscode.window.showErrorMessage(`SecureCode Guardian: ${e.message}`);
     } finally {
       busy = false;
       try { fs.unlinkSync(uri.fsPath); } catch (_) { /* already gone */ }

@@ -205,16 +205,45 @@ def cmd_doctor(a) -> int:
     return 0 if ok else 1
 
 
+def _wait_review(repo: Path, timeout: float) -> int:
+    """Block until the extension writes the picker result. Keeps the agent chat open."""
+    path = out_dir(repo) / "review-result.json"
+    deadline = time.time() + max(0.0, timeout)
+    while time.time() < deadline:
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            print(text)
+            return 0
+        time.sleep(0.3)
+    print(json.dumps({"status": "timeout"}))
+    return 2
+
+
 def cmd_request_review(a) -> int:
-    """Signal the IDE extension to open native QuickPicks. Chat slash commands cannot draw UI."""
+    """Signal the IDE extension to open native QuickPicks, then wait for the selection."""
     repo = _repo(a.repo)
     out = out_dir(repo)
     out.mkdir(parents=True, exist_ok=True)
+    result = out / "review-result.json"
+    if result.exists():
+        try:
+            result.unlink()
+        except OSError:
+            pass
     (out / "request-review.json").write_text(
         json.dumps({"kind": "security-review", "at": time.time()}), encoding="utf-8")
-    print("REQUEST_REVIEW")
-    print("The SecureCode extension should open native pickers now. Do not tell the user to click a link or open the Command Palette.")
-    return 0
+    print("REQUEST_REVIEW", flush=True)
+    if a.no_wait:
+        return 0
+    return _wait_review(repo, a.timeout)
+
+
+def cmd_wait_review(a) -> int:
+    return _wait_review(_repo(a.repo), a.timeout)
 
 
 def cmd_update(a) -> int:
@@ -335,9 +364,15 @@ def main(argv=None) -> int:
     u.add_argument("--allow-downgrade", action="store_true")
     u.set_defaults(func=cmd_update)
 
-    rq = sub.add_parser("request-review", help="Ask the IDE extension to open native Security Review pickers")
+    rq = sub.add_parser("request-review", help="Open native Security Review pickers and wait for the selection")
     rq.add_argument("--repo", default=".")
+    rq.add_argument("--no-wait", action="store_true", help="Only write the signal file")
+    rq.add_argument("--timeout", type=float, default=180)
     rq.set_defaults(func=cmd_request_review)
+    wr = sub.add_parser("wait-review", help="Wait until a Security Review picker selection finishes")
+    wr.add_argument("--repo", default=".")
+    wr.add_argument("--timeout", type=float, default=180)
+    wr.set_defaults(func=cmd_wait_review)
 
     args = p.parse_args(argv)
     if not args.cmd:

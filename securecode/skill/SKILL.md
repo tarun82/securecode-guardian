@@ -25,12 +25,11 @@ In-chat AskQuestion is optional sugar only — never the primary design.
 ### `/security-review` in agent chat (Cursor Auto / Composer / Grok, VS Code Copilot)
 Chat cannot draw pickers. Do **not** tell the user to click a link or open the Command Palette.
 
-If focus is not already in the message, your only first action is:
+If focus is not already in the message, run this and **wait until it exits**. Do not reply first. Do not announce the picker.
 
 `python .securecode/scg.py request-review`
 
-That file signal makes the SecureCode extension open native QuickPicks (any model). Then stop.
-After the user says continue or pastes the AI follow-up, read `.securecode/out/scg-brief.md` and merge only.
+The IDE opens native QuickPicks while that command runs. When it prints JSON `"status": "ok"`, read `.securecode/out/scg-brief.md` and continue the review in this same chat. On `cancelled` or `timeout`, stop. Do not scan again.
 
 ### If answers are already present
 - Focus named in the message (`secrets`, `all`, `scan_focus=…`, clipboard AI follow-up prompt, etc.) → use it.
