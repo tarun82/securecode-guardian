@@ -18,6 +18,7 @@
   (Internal Prototype, Internal Store, Limited Partner, Customer, Open Source) and any targeted scan focus.
 - Security Review asks two native QuickPicks every time — what to check, then where the code will be used — even when a scope was saved earlier. A targeted scan's guardrail tables list only the controls that selection evaluates.
 - Reports include a glossary: what each score means, how it is calculated, and why it matters. The extension review leaves out SecureCode Guardian itself.
+- Extension review has a Status column (Enabled, Disabled, Disabled here). A globally disabled extension's risk is cut to a quarter and its attention drops to Low, unless it is known malicious or denied by policy. An extension disabled only in the scanned workspace keeps its attention and its risk is cut to 60 percent. Enabled extensions are scored exactly as before.
 - `/security-review` keeps the chat open until those pickers finish, then continues from the brief. Works with any model.
 - Eight-agent skill for guided AI review, with evidence verification before AI findings can count.
 - Reports: HTML, Markdown, JSON, SARIF; hash-chained audit log; per-finding and per-domain risk scores.

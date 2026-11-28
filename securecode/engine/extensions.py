@@ -8,7 +8,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
+import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -28,6 +31,16 @@ EDITORS = [
     ("vscodium", "VSCodium", ".vscode-oss/extensions", "openvsx"),
     ("kiro", "Kiro", ".kiro/extensions", "openvsx"),
 ]
+# App-data folder name for each editor. Enablement (enabled / disabled) lives there, not in the install folder.
+USER_DATA = {
+    "vscode": "Code", "vscode-insiders": "Code - Insiders", "cursor": "Cursor",
+    "antigravity": "Antigravity", "windsurf": "Windsurf", "vscodium": "VSCodium", "kiro": "Kiro",
+}
+STATUS_LABEL = {"enabled": "Enabled", "disabled": "Disabled", "disabled-workspace": "Disabled here"}
+# A disabled extension is still on disk. Global disable cuts the score to a quarter and, unless it is
+# known malicious or denied by policy, drops attention to Low because the editor will not run it.
+DISABLED_RISK = 0.25
+WORKSPACE_DISABLED_RISK = 0.6
 GALLERY = "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery"
 OPENVSX = "https://open-vsx.org/api"
 MALICIOUS_LIST = "https://main.vscode-cdn.net/extensions/marketplace.json"
@@ -118,6 +131,113 @@ def inventory(home: Path = None, editors: List[str] = None, extra: List[str] = N
                 if m.get("installedTimestamp") else None, "manifest": man,
             })
     return out
+
+
+def _user_data(editor_key: str) -> Optional[Path]:
+    app = USER_DATA.get(editor_key)
+    if not app:
+        return None
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        return Path(base) / app / "User" if base else None
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / app / "User"
+    return Path.home() / ".config" / app / "User"
+
+
+def disabled_ids(db: Path) -> set:
+    """Ids in an editor state database under extensionsIdentifiers/disabled. Missing or locked db means none."""
+    if not db.is_file():
+        return set()
+    try:
+        con = sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)
+        row = con.execute("SELECT value FROM ItemTable WHERE key=?", ("extensionsIdentifiers/disabled",)).fetchone()
+        con.close()
+    except sqlite3.Error:
+        return set()
+    if not row or row[0] is None:
+        return set()
+    raw = row[0].decode("utf-8", "replace") if isinstance(row[0], bytes) else row[0]
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return set()
+    ids = set()
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, str) and "." in item:
+                ids.add(item.lower())
+            elif isinstance(item, dict) and item.get("id"):
+                ids.add(str(item["id"]).lower())
+    return ids
+
+
+def _file_uri_path(uri: str) -> Optional[Path]:
+    parsed = urllib.parse.urlparse(uri)
+    if parsed.scheme != "file":
+        return None
+    raw = urllib.parse.unquote(parsed.path)
+    if os.name == "nt" and raw.startswith("/") and len(raw) > 2 and raw[2] == ":":
+        raw = raw[1:]
+    return Path(raw)
+
+
+def workspace_disabled(storage: Path, repo: Path) -> set:
+    """Extensions disabled only in the workspace that matches this repository."""
+    if not storage.is_dir():
+        return set()
+    try:
+        want = repo.resolve()
+    except OSError:
+        want = repo
+    found = set()
+    for folder in storage.iterdir():
+        meta = folder / "workspace.json"
+        if not meta.is_file():
+            continue
+        try:
+            data = json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        path = _file_uri_path(data.get("folder") or "")
+        if path is None:
+            continue
+        try:
+            same = path.resolve() == want
+        except OSError:
+            same = os.path.normcase(str(path)) == os.path.normcase(str(want))
+        if same:
+            found |= disabled_ids(folder / "state.vscdb")
+    return found
+
+
+def load_enablement(editor_key: str, repo: Optional[Path]) -> tuple:
+    """(globally disabled ids, disabled-in-this-workspace ids) for one editor."""
+    user = _user_data(editor_key)
+    if user is None:
+        return set(), set()
+    global_ids = disabled_ids(user / "globalStorage" / "state.vscdb")
+    local_ids = workspace_disabled(user / "workspaceStorage", repo) if repo else set()
+    return global_ids, local_ids - global_ids
+
+
+def enablement_of(ext_id: str, global_ids: set, workspace_ids: set) -> str:
+    if ext_id in global_ids:
+        return "disabled"
+    if ext_id in workspace_ids:
+        return "disabled-workspace"
+    return "enabled"
+
+
+def adjust_for_enablement(risk: int, level: str, blocked: bool, enablement: str):
+    """Lower current harm when the editor will not run the extension. Malicious stays High."""
+    if enablement == "disabled":
+        risk = round(risk * DISABLED_RISK)
+        if not blocked:
+            level = "Low"
+    elif enablement == "disabled-workspace":
+        risk = round(risk * WORKSPACE_DISABLED_RISK)
+    return max(0, min(100, risk)), level
 
 
 def recommended(repo: Path) -> List[str]:
@@ -471,6 +591,9 @@ def assess(ext: dict, static: dict, rep: dict, pubinfo: Optional[dict], prev: Op
         level = "Low"
     if allowed and level != "High":
         level = "Low"
+    enablement = ext.get("enablement") or "enabled"
+    risk, level = adjust_for_enablement(
+        risk, level, bool(flags.get("known_malicious") or flags.get("denied_by_policy")), enablement)
 
     pre = ext.get("pre_install")
     advice = []
@@ -493,6 +616,10 @@ def assess(ext: dict, static: dict, rep: dict, pubinfo: Optional[dict], prev: Op
                       ": prefer the marketplace version so updates and takedowns apply.")
     if not online:
         advice.append("Run with --online for publisher, download, rating and red-flag checks.")
+    if enablement == "disabled":
+        advice.insert(0, "Disabled in this editor, so it is not running. It is still installed; enabling it restores this risk.")
+    elif enablement == "disabled-workspace":
+        advice.insert(0, "Disabled in this workspace only. It still runs in other folders opened in this editor.")
 
     na = "n/a (run with --online)" if not online else "unknown"
     if first_party and not rep.get("source"):
@@ -513,7 +640,7 @@ def assess(ext: dict, static: dict, rep: dict, pubinfo: Optional[dict], prev: Op
     return {
         "id": ext["id"], "name": ext["display_name"], "version": ext["version"], "editor": ext["editor_name"],
         "install_source": ext.get("source"), "installed": ext.get("installed"), "path": ext["path"], "allowlisted": allowed, "first_party": first_party,
-        "attention": level, "risk_score": risk, "trust_score": trust,
+        "attention": level, "risk_score": risk, "trust_score": trust, "enablement": enablement,
         "reputation": reputation_out,
         "permissions": {pol["permissions"][k]["label"]: v for k, v in perms.items()},
         "data_flows": {pol["data_flows"][k]["label"]: v for k, v in flows.items()},
@@ -561,7 +688,12 @@ def run(repo: Optional[Path], online: bool = False, editors: List[str] = None, e
     malicious = rep.get("_malicious", set())
 
     results = []
+    enablement_cache = {}
     for e in exts:
+        if e["editor"] not in enablement_cache:
+            enablement_cache[e["editor"]] = load_enablement(e["editor"], repo)
+        global_ids, workspace_ids = enablement_cache[e["editor"]]
+        e["enablement"] = enablement_of(e["id"], global_ids, workspace_ids)
         r, pinfo = _select(rep.get(e["id"]) or {}, e["market"], rep.get("_publishers") or {}) if online else ({}, None)
         results.append(assess(e, statics[e["path"]], r, pinfo, prev_pub.get(f"{e['id']}|{r.get('source')}"),
                               gh.get(e["id"]), pol, online, malicious))
@@ -589,7 +721,9 @@ def run(repo: Optional[Path], online: bool = False, editors: List[str] = None, e
         "editors_found": sorted({r["editor"] for r in results}),
         "summary": {"extensions": len(results), "high": sum(r["attention"] == "High" for r in results),
                     "medium": sum(r["attention"] == "Medium" for r in results), "low": sum(r["attention"] == "Low" for r in results),
-                    "red_flags": sum(len(r["red_flags"]) for r in results)},
+                    "red_flags": sum(len(r["red_flags"]) for r in results),
+                    "disabled": sum(r.get("enablement") == "disabled" for r in results),
+                    "disabled_workspace": sum(r.get("enablement") == "disabled-workspace" for r in results)},
         "extensions": results, "repo_recommendations": rec_out,
         "omitted_self": omitted_self,
         "note": "Advisory only; never blocks a commit. Permissions are static hints from shipped code, not runtime proof."
@@ -736,7 +870,9 @@ def check(ids: List[str] = None, vsix: List[str] = None, editor: str = "vscode",
         "malicious_list_checked": bool(rep.get("_malicious_list_ok")), "editors_found": [editor_name],
         "summary": {"extensions": len(results), "high": sum(r["attention"] == "High" for r in results),
                     "medium": sum(r["attention"] == "Medium" for r in results), "low": sum(r["attention"] == "Low" for r in results),
-                    "red_flags": sum(len(r["red_flags"]) for r in results)},
+                    "red_flags": sum(len(r["red_flags"]) for r in results),
+                    "disabled": sum(r.get("enablement") == "disabled" for r in results),
+                    "disabled_workspace": sum(r.get("enablement") == "disabled-workspace" for r in results)},
         "extensions": results, "repo_recommendations": [], "problems": problems, "omitted_self": omitted_self,
         "note": "Pre-install check: the package was analysed without installing it. Advisory only; permissions are static hints."
         + (" SecureCode Guardian is this scanner and is not included." if omitted_self else ""),
@@ -771,6 +907,10 @@ EXTENSION_GLOSSARY = [
      "0 to 100. How much the extension is able to touch, from static hints in the shipped code. Higher means more capability, not that the publisher is hostile.",
      "Add the weight of each capability found: read files 2, write files 3, delete files 5, execute commands 10, spawn processes 5, clipboard 5, terminal 5, browser 3, network 5, credentials 15, environment variables 2, reads the whole environment 10. Data flows: sends data externally 5, unknown APIs 10, telemetry 2, cloud upload 10, analytics 5, prompt forwarding 10, code upload 20. Also add 5 if it activates on startup, 5 if it runs in untrusted workspaces, 5 if it ships native binaries, 15 if it is a sideloaded VSIX, and 20 for each red flag. Cap at 100.",
      "A trusted publisher can score 100 and stay Low attention. Risk 32 with one red flag is Medium, because the publisher signal failed even though the extension itself does little."),
+    ("Status",
+     "Enabled, Disabled, or Disabled here.",
+     "Read from that editor's own state, not from the install folder. Disabled means turned off for every folder in that editor. Disabled here means turned off only in the workspace that was scanned. Enabled extensions are installed and will run.",
+     "Disabled cuts the risk score to a quarter and sets attention to Low, unless the extension is known malicious or denied by policy, because the editor will not run it. It is still installed. Disabled here cuts the risk score to 60 percent and leaves attention as calculated, because the extension still runs in other folders."),
     ("Red flag",
      "A specific fact about the publisher or the install.",
      "Each flag subtracts 10 from Trust and adds 20 to Risk. One flag is enough for Medium attention. Two or more, or known-malicious or a policy deny, is High. Not found in any marketplace also caps Trust at 10.",
@@ -793,6 +933,8 @@ def _shown(rep: dict):
         "medium": sum(r["attention"] == "Medium" for r in exts),
         "low": sum(r["attention"] == "Low" for r in exts),
         "red_flags": sum(len(r["red_flags"]) for r in exts),
+        "disabled": sum(r.get("enablement") == "disabled" for r in exts),
+        "disabled_workspace": sum(r.get("enablement") == "disabled-workspace" for r in exts),
     }
     note = rep.get("note") or ""
     if omitted and "not included" not in note:
@@ -806,12 +948,14 @@ def markdown(rep: dict) -> str:
     L = ["# IDE extension review", "",
          f"Generated {rep['generated']} | {'online' if rep['online'] else 'offline (run with --online for reputation data)'} | "
          f"editors: {', '.join(rep['editors_found']) or 'none found'}", "",
-         f"**{s['extensions']} extensions:** {s['high']} high, {s['medium']} medium, {s['low']} low attention; {s['red_flags']} red flags.", ""]
+         f"**{s['extensions']} extensions:** {s['high']} high, {s['medium']} medium, {s['low']} low attention; "
+         f"{s['red_flags']} red flags; {s['disabled']} disabled"
+         + (f"; {s['disabled_workspace']} disabled in this workspace" if s["disabled_workspace"] else "") + ".", ""]
     L += glossary_md(EXTENSION_GLOSSARY_INTRO, EXTENSION_GLOSSARY)
-    L += ["| Attention | Extension | Editor | Trust | Risk | Red flags |", "|---|---|---|---|---|---|"]
+    L += ["| Attention | Extension | Editor | Status | Trust | Risk | Red flags |", "|---|---|---|---|---|---|---|"]
     for r in exts:
-        L.append(f"| {r['attention']} | `{r['id']}` {r['version']} | {r['editor']} | {r['trust_score']} | {r['risk_score']} | "
-                 f"{'; '.join(r['red_flags']) or '-'} |")
+        L.append(f"| {r['attention']} | `{r['id']}` {r['version']} | {r['editor']} | {STATUS_LABEL.get(r.get('enablement'), 'Enabled')} | "
+                 f"{r['trust_score']} | {r['risk_score']} | {'; '.join(r['red_flags']) or '-'} |")
     for r in exts:
         rp = r["reputation"]
         L += ["", f"## {r['name']} (`{r['id']}` {r['version']}, {r['editor']}) - {r['attention']} attention", "",
@@ -857,12 +1001,16 @@ def html(rep: dict) -> str:
          "<div class='wrap'><section class='hero'><div class='kicker'><span class='dot'></span> Extension review</div>",
          "<h1>IDE extension review</h1>",
          f"<p class='sub'>{e(rep['generated'])} · {'online' if rep['online'] else 'offline — run with --online for reputation data'} · "
-         f"{s['extensions']} extensions: <b>{s['high']} high</b>, {s['medium']} medium, {s['low']} low; {s['red_flags']} red flags</p></section>",
+         f"{s['extensions']} extensions: <b>{s['high']} high</b>, {s['medium']} medium, {s['low']} low; "
+         f"{s['red_flags']} red flags; {s['disabled']} disabled"
+         + (f"; {s['disabled_workspace']} disabled in this workspace" if s['disabled_workspace'] else "")
+         + "</p></section>",
          glossary_html(EXTENSION_GLOSSARY_INTRO, EXTENSION_GLOSSARY),
          "<section class='section'><div class='panel'><table><thead><tr><th>Attention</th><th>Extension</th><th>Editor</th>"
-         "<th>Trust</th><th>Risk</th><th>Red flags</th></tr></thead><tbody>"]
+         "<th>Status</th><th>Trust</th><th>Risk</th><th>Red flags</th></tr></thead><tbody>"]
     for r in exts:
         H.append(f"<tr><td>{e(r['attention'])}</td><td><code>{e(r['id'])}</code> {e(r['version'])}</td><td>{e(r['editor'])}</td>"
+                 f"<td>{e(STATUS_LABEL.get(r.get('enablement'), 'Enabled'))}</td>"
                  f"<td>{r['trust_score']}</td><td>{r['risk_score']}</td><td class='flag'>{e('; '.join(r['red_flags']))}</td></tr>")
     H.append("</tbody></table></div></section><section class='section findings'>")
 
@@ -878,7 +1026,7 @@ def html(rep: dict) -> str:
         flags = "".join(f"<li class='flag'>&#128681; {e(k)}: {e(v)}</li>" for k, v in r["red_flags"].items()) or "<li>none</li>"
         H.append(f"<details class='finding'{' open' if r['attention'] == 'High' else ''}><summary>"
                  f"<div class='title'>{e(r['name'])} <code>{e(r['id'])}</code></div>"
-                 f"<div class='loc'>{e(r['editor'])} · {e(r['attention'])} attention</div></summary><div class='body'>"
+                 f"<div class='loc'>{e(r['editor'])} · {e(STATUS_LABEL.get(r.get('enablement'), 'Enabled'))} · {e(r['attention'])} attention</div></summary><div class='body'>"
                  f"<div class='panel'><table>{rows}</table></div>"
                  f"<h4>Permissions</h4><ul>{boxes(r['permissions'])}</ul><h4>Data flows</h4><ul>{boxes(r['data_flows'])}</ul>"
                  f"<h4>Red flags</h4><ul>{flags}</ul><div class='actions'>{e(' '.join(r['advice']))}</div></div></details>")
@@ -908,7 +1056,7 @@ def console(rep: dict, paths: Dict[str, Path], limit: int = 12) -> str:
     L += [f"  problem: {p}" for p in rep.get("problems", [])]
     for r in exts[:limit]:
         perms = [k for k, v in {**r["permissions"], **r["data_flows"]}.items() if v and k not in ("Read Files", "Access Environment Variables")]
-        L.append(f"  {r['attention']:<6} trust {r['trust_score']:>3} risk {r['risk_score']:>3}  {r['id']} ({r['editor']})"
+        L.append(f"  {r['attention']:<6} {STATUS_LABEL.get(r.get('enablement'), 'Enabled'):<14} trust {r['trust_score']:>3} risk {r['risk_score']:>3}  {r['id']} ({r['editor']})"
                  + (f"  FLAGS: {'; '.join(r['red_flags'])}" if r["red_flags"] else "")
                  + (f"\n           {', '.join(perms[:6])}" if perms else "")
                  + (f"\n           advice: {' '.join(r['advice'])}" if rep.get("mode") == "pre-install" and r["advice"] else ""))
