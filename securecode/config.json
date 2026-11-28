@@ -1,0 +1,13 @@
+{
+  "_help": "Edit values or run: python .securecode/scg.py context --set key=value. Scopes: internal-proto | internal-store | limited-partner | customer | open-source",
+  "profile": "pqe",
+  "consumption_scope": "auto",
+  "artifact_type": "auto",
+  "data_classification": "auto",
+  "autonomy_tier": "auto",
+  "default_scope_if_unknown": "internal-store",
+  "high_threshold_internal_proto": 3,
+  "block_on_review": false,
+  "online": false,
+  "update_repo": "https://github.com/tarun82/securecode-guardian"
+}

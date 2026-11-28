@@ -1,0 +1,8 @@
+# For teams already using the pre-commit framework (https://pre-commit.com). Stdlib only, no install step.
+- id: securecode-guardian
+  name: SecureCode Guardian (deterministic pre-commit security gate)
+  entry: securecode/scg.py scan --staged --hook
+  language: script
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]

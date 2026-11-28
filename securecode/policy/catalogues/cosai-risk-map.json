@@ -1,0 +1,248 @@
+{
+ "name": "CoSAI Risk Map",
+ "upstream": "https://github.com/cosai-oasis/secure-ai-tooling",
+ "commit": "622605a13fafaa2784acbdbe3f8d23ee22da4be7",
+ "commit_date": "2026-10-20",
+ "files": {
+  "risk-map/yaml/risks.yaml": "2576de499260fdfa67624a96d9548d77f375c653a4b7cabd3e113e115f3dfeaa",
+  "risk-map/yaml/controls.yaml": "9aae6278d69596048d8782c6835587c3a23ac670cf854941fa370c596f440ec2"
+ },
+ "licence": "Apache-2.0 (Coalition for Secure AI, an OASIS Open Project)",
+ "verified": "2026-11-28",
+ "subset": "Only risks referenced by policy/compliance_map.json ai_by_checklist, with their mapped controls.",
+ "risks": {
+  "riskAgentDelegationChainOpacity": {
+   "title": "Agent Delegation Chain Opacity",
+   "controls": [
+    "controlAgentObservability",
+    "controlAgentIntegrityManagement",
+    "controlAgentInventoryManagement"
+   ]
+  },
+  "riskAgenticDelegationConfusedDeputy": {
+   "title": "Agentic Delegation Confused Deputy",
+   "controls": [
+    "controlSecureByDefaultMLTooling",
+    "controlAgentPluginPermissions",
+    "controlAgentObservability"
+   ]
+  },
+  "riskCrossTenantCredentialPropagation": {
+   "title": "Cross-Tenant Credential Propagation",
+   "controls": [
+    "controlSecureByDefaultMLTooling",
+    "controlAgentPluginPermissions",
+    "controlIsolatedConfidentialComputing",
+    "controlAgentCredentialIsolation"
+   ]
+  },
+  "riskDataPoisoning": {
+   "title": "Data Poisoning",
+   "controls": [
+    "controlTrainingDataSanitization",
+    "controlSecureByDefaultMLTooling",
+    "controlModelAndDataIntegrityManagement",
+    "controlModelAndDataAccessControls",
+    "controlModelAndDataInventoryManagement"
+   ]
+  },
+  "riskDenialOfMLService": {
+   "title": "Denial of ML Service",
+   "controls": [
+    "controlApplicationAccessManagement"
+   ]
+  },
+  "riskEconomicDenialOfWallet": {
+   "title": "Economic Denial of Wallet",
+   "controls": [
+    "controlApplicationAccessManagement",
+    "controlAgentExecutionBounds"
+   ]
+  },
+  "riskInsecureIntegratedComponent": {
+   "title": "Insecure Integrated Component",
+   "controls": [
+    "controlAgentPluginPermissions",
+    "controlModelAndDataExecutionIntegrity",
+    "controlUserPoliciesAndEducation",
+    "controlInputValidationAndSanitization",
+    "controlInterComponentTransportSecurity",
+    "controlModelRegistryIntegrity"
+   ]
+  },
+  "riskInsecureModelOutput": {
+   "title": "Insecure Model Output",
+   "controls": [
+    "controlOutputValidationAndSanitization",
+    "controlAdversarialTrainingAndTesting"
+   ]
+  },
+  "riskMCPTransportHijacking": {
+   "title": "MCP Transport Hijacking",
+   "controls": [
+    "controlSecureByDefaultMLTooling",
+    "controlInterComponentTransportSecurity",
+    "controlComponentIdentityProvenance"
+   ]
+  },
+  "riskMaliciousLoaderDeserialization": {
+   "title": "Malicious Loader/Deserialization",
+   "controls": [
+    "controlInputValidationAndSanitization",
+    "controlModelAndDataAccessControls",
+    "controlModelAndDataExecutionIntegrity",
+    "controlModelAndDataIntegrityManagement",
+    "controlSecureByDefaultMLTooling"
+   ]
+  },
+  "riskModelSourceTampering": {
+   "title": "Model Source Tampering",
+   "controls": [
+    "controlIsolatedConfidentialComputing",
+    "controlModelAndDataAccessControls",
+    "controlModelAndDataExecutionIntegrity",
+    "controlModelAndDataIntegrityManagement",
+    "controlModelAndDataInventoryManagement",
+    "controlSecureByDefaultMLTooling",
+    "controlModelRegistryIntegrity"
+   ]
+  },
+  "riskOrchestratorRouteHijacking": {
+   "title": "Orchestrator/Route Hijack",
+   "controls": [
+    "controlIsolatedConfidentialComputing",
+    "controlModelAndDataIntegrityManagement",
+    "controlModelAndDataAccessControls",
+    "controlSecureByDefaultMLTooling",
+    "controlOrchestratorAndRouteIntegrity",
+    "controlInterComponentTransportSecurity"
+   ]
+  },
+  "riskPromptInjection": {
+   "title": "Prompt Injection",
+   "controls": [
+    "controlInputValidationAndSanitization",
+    "controlAdversarialTrainingAndTesting",
+    "controlOutputValidationAndSanitization"
+   ]
+  },
+  "riskRetrievalVectorStorePoisoning": {
+   "title": "Retrieval/Vector Store Poisoning",
+   "controls": [
+    "controlTrainingDataSanitization",
+    "controlModelAndDataIntegrityManagement",
+    "controlInputValidationAndSanitization",
+    "controlOutputValidationAndSanitization",
+    "controlRetrievalAndVectorSystemIntegrity"
+   ]
+  },
+  "riskRogueActions": {
+   "title": "Rogue Actions",
+   "controls": [
+    "controlAgentPluginPermissions",
+    "controlAgentPluginUserControl",
+    "controlOutputValidationAndSanitization",
+    "controlAgentObservability"
+   ]
+  },
+  "riskRunawayAgentToolLoops": {
+   "title": "Runaway Agent Tool Loops",
+   "controls": [
+    "controlAgentObservability",
+    "controlAgentExecutionBounds"
+   ]
+  },
+  "riskSensitiveDataDisclosure": {
+   "title": "Sensitive Data Disclosure",
+   "controls": [
+    "controlModelPrivacyEnhancingTechnologies",
+    "controlRuntimePrivacyEnhancingTechnologies",
+    "controlUserDataManagement",
+    "controlOutputValidationAndSanitization",
+    "controlAdversarialTrainingAndTesting",
+    "controlAgentPluginPermissions",
+    "controlAgentPluginUserControl",
+    "controlAgentObservability",
+    "controlUserTransparencyAndControls",
+    "controlUserPoliciesAndEducation"
+   ]
+  },
+  "riskShadowAndUnknownAgents": {
+   "title": "Shadow and Unknown Agents",
+   "controls": [
+    "controlSecureByDefaultMLTooling",
+    "controlAgentObservability",
+    "controlAgentInventoryManagement",
+    "controlAgentIntegrityManagement",
+    "controlAgentCredentialIsolation"
+   ]
+  },
+  "riskStaleAgentIdentityBinding": {
+   "title": "Stale Agent Identity Binding",
+   "controls": [
+    "controlModelAndDataIntegrityManagement",
+    "controlAgentIntegrityManagement",
+    "controlAgentCredentialIsolation",
+    "controlComponentIdentityProvenance"
+   ]
+  },
+  "riskToolRegistryTampering": {
+   "title": "Tool Registry Tampering",
+   "controls": [
+    "controlOrchestratorAndRouteIntegrity",
+    "controlAgentObservability",
+    "controlInterComponentTransportSecurity",
+    "controlToolRegistryAndDiscoveryIntegrity"
+   ]
+  },
+  "riskToolSourceProvenance": {
+   "title": "Tool Source Provenance",
+   "controls": [
+    "controlModelAndDataIntegrityManagement",
+    "controlSecureByDefaultMLTooling",
+    "controlAgentPluginPermissions",
+    "controlToolRegistryAndDiscoveryIntegrity"
+   ]
+  },
+  "riskZombieShadowMCPServers": {
+   "title": "Zombie / Shadow MCP Servers",
+   "controls": [
+    "controlAgentObservability",
+    "controlAgentInventoryManagement",
+    "controlInterComponentTransportSecurity",
+    "controlComponentIdentityProvenance"
+   ]
+  }
+ },
+ "controls": {
+  "controlAdversarialTrainingAndTesting": "Adversarial Training and Testing",
+  "controlAgentCredentialIsolation": "Agent Credential Isolation",
+  "controlAgentExecutionBounds": "Agent Execution Bounds",
+  "controlAgentIntegrityManagement": "Agent Integrity Management",
+  "controlAgentInventoryManagement": "Agent Inventory Management",
+  "controlAgentObservability": "Agent Observability",
+  "controlAgentPluginPermissions": "Agent Permissions",
+  "controlAgentPluginUserControl": "Agent User Control",
+  "controlApplicationAccessManagement": "Application Access and Resource Management",
+  "controlComponentIdentityProvenance": "Component Identity Provenance",
+  "controlInputValidationAndSanitization": "Input Validation and Sanitization",
+  "controlInterComponentTransportSecurity": "Inter-Component Transport Security",
+  "controlIsolatedConfidentialComputing": "Isolated and Confidential Computing",
+  "controlModelAndDataAccessControls": "Model and Data Access Controls",
+  "controlModelAndDataExecutionIntegrity": "Model and Data Execution Integrity",
+  "controlModelAndDataIntegrityManagement": "Model and Data Integrity Management",
+  "controlModelAndDataInventoryManagement": "Model and Data Inventory Management",
+  "controlModelPrivacyEnhancingTechnologies": "Privacy Enhancing Technologies for Model Training",
+  "controlModelRegistryIntegrity": "Model Registry and Discovery Integrity",
+  "controlOrchestratorAndRouteIntegrity": "Orchestrator and Route Integrity",
+  "controlOutputValidationAndSanitization": "Output Validation and Sanitization",
+  "controlRetrievalAndVectorSystemIntegrity": "Retrieval and Vector System Integrity Management",
+  "controlRuntimePrivacyEnhancingTechnologies": "Privacy Enhancing Technologies for Inference",
+  "controlSecureByDefaultMLTooling": "Secure-by-Default ML Tooling",
+  "controlToolRegistryAndDiscoveryIntegrity": "Tool Registry and Discovery Integrity",
+  "controlTrainingDataSanitization": "Training Data Sanitization",
+  "controlUserDataManagement": "User Data Management",
+  "controlUserPoliciesAndEducation": "User Policies and Education",
+  "controlUserTransparencyAndControls": "User Transparency and Controls"
+ }
+}

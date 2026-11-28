@@ -1,0 +1,403 @@
+{
+  "pack": "core",
+  "version": "1.0.0",
+  "description": "Language-level application security rules (OWASP Top 10 / CWE Top 25 subset tuned for AI-generated code).",
+  "rules": [
+    {
+      "id": "SCG-INJ-001", "title": "SQL injection: query built with string formatting (Python)", "category": "Input Validation", "severity": "high",
+      "languages": ["python"], "confidence": 0.85,
+      "pattern": "\\.(?:execute|executemany|executescript|raw)\\s*\\(\\s*(?:f['\"]|['\"][^'\"]*['\"]\\s*(?:%\\s*[\\w(]|\\+\\s*\\w|\\.format\\())",
+      "cwe": "CWE-89", "owasp": "A03:2021-Injection",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|langchain|llm|completion|chat\\.completions)\\b", "severity": "critical", "checklist": ["G4"], "title": "SQL injection reachable from LLM output (Python)"},
+      "message": "User- or model-controlled values are concatenated into SQL. An attacker can read/modify arbitrary data.",
+      "fix": {"summary": "Use parameterized queries; never build SQL with f-strings, % or +.",
+              "secure_code": {"python": "cur.execute(\"SELECT * FROM users WHERE email = %s\", (email,))\n# SQLAlchemy\nsession.execute(text(\"SELECT * FROM users WHERE email = :email\"), {\"email\": email})"},
+              "validation": ["Run the unit test with payload \"' OR '1'='1\" and assert no extra rows are returned", "grep the module for execute(f\" and confirm zero hits"]}
+    },
+    {
+      "id": "SCG-INJ-002", "title": "SQL injection: query built with template/concat (JavaScript/TypeScript)", "category": "Input Validation", "severity": "high",
+      "languages": ["javascript"], "confidence": 0.8,
+      "pattern": "\\.(?:query|execute|raw|\\$queryRawUnsafe|\\$executeRawUnsafe)\\s*\\(\\s*(?:`[^`]*\\$\\{|['\"][^'\"]*['\"]\\s*\\+)",
+      "cwe": "CWE-89", "owasp": "A03:2021-Injection",
+      "message": "SQL text is built with template literals or concatenation.",
+      "fix": {"summary": "Use placeholders / prepared statements.",
+              "secure_code": {"javascript": "await pool.query('SELECT * FROM users WHERE email = $1', [email]);\n// Prisma: prisma.$queryRaw`SELECT * FROM users WHERE email = ${email}` (tagged template is parameterized)"}}
+    },
+    {
+      "id": "SCG-INJ-003", "title": "SQL injection: concatenated SQL (Java / C#)", "category": "Input Validation", "severity": "high",
+      "languages": ["java", "kotlin", "csharp"], "confidence": 0.8,
+      "pattern": "(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery|SqlCommand|FromSqlRaw|ExecuteSqlRaw)\\s*\\(\\s*(?:\"[^\"]*\"\\s*\\+|\\$\")",
+      "cwe": "CWE-89", "owasp": "A03:2021-Injection",
+      "message": "SQL statement is concatenated or interpolated with variables.",
+      "fix": {"summary": "Use PreparedStatement / SqlParameter / FromSqlInterpolated.",
+              "secure_code": {"java": "PreparedStatement ps = conn.prepareStatement(\"SELECT * FROM users WHERE email = ?\");\nps.setString(1, email);",
+                              "csharp": "var cmd = new SqlCommand(\"SELECT * FROM Users WHERE Email = @email\", conn);\ncmd.Parameters.AddWithValue(\"@email\", email);"}}
+    },
+    {
+      "id": "SCG-INJ-004", "title": "SQL injection: fmt.Sprintf into query (Go)", "category": "Input Validation", "severity": "high",
+      "languages": ["go"], "confidence": 0.8,
+      "pattern": "\\.(?:Query|Exec|QueryRow)(?:Context)?\\(\\s*(?:ctx\\s*,\\s*)?(?:fmt\\.Sprintf|\"[^\"]*\"\\s*\\+)",
+      "cwe": "CWE-89", "owasp": "A03:2021-Injection",
+      "message": "SQL text built with Sprintf/concat.",
+      "fix": {"summary": "Pass arguments separately.", "secure_code": {"go": "row := db.QueryRowContext(ctx, \"SELECT id FROM users WHERE email = $1\", email)"}}
+    },
+    {
+      "id": "SCG-INJ-010", "title": "OS command injection: shell=True / os.system (Python)", "category": "Input Validation", "severity": "high",
+      "languages": ["python"], "confidence": 0.8,
+      "pattern": "(?:subprocess\\.\\w+\\([^\\n]*shell\\s*=\\s*True|\\bos\\.(?:system|popen)\\s*\\(\\s*(?:f['\"]|[^'\")\\s]|['\"][^'\"]*['\"]\\s*[+%]))",
+      "cwe": "CWE-78", "owasp": "A03:2021-Injection",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|langchain|llm|completion|tool_call|@tool)\\b", "severity": "critical", "checklist": ["G4", "E4"], "title": "Shell execution reachable from LLM/agent (Python)"},
+      "message": "Commands are executed through a shell with dynamic input; metacharacters allow arbitrary command execution (RCE).",
+      "fix": {"summary": "Use an argument list with shell=False and validate inputs against an allowlist.",
+              "secure_code": {"python": "import shlex, subprocess\nALLOWED = {\"status\", \"log\"}\nif sub not in ALLOWED:\n    raise ValueError(\"unsupported\")\nsubprocess.run([\"git\", sub, \"--\", path], check=True, shell=False, timeout=30)"},
+              "validation": ["Unit test passes '; rm -rf /' and asserts ValueError", "Confirm no shell=True remains: grep -n 'shell=True'"]}
+    },
+    {
+      "id": "SCG-INJ-011", "title": "OS command injection: child_process exec with dynamic input (Node)", "category": "Input Validation", "severity": "high",
+      "languages": ["javascript"], "confidence": 0.8,
+      "pattern": "(?:\\b(?:exec|execSync)\\s*\\(\\s*(?:`[^`]*\\$\\{|['\"][^'\"]*['\"]\\s*\\+|[a-zA-Z_$][\\w$.]*\\s*[,)])|\\bspawn(?:Sync)?\\([^\\n]*shell\\s*:\\s*true)",
+      "file_requires": "child_process|execa|shelljs",
+      "cwe": "CWE-78", "owasp": "A03:2021-Injection",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|langchain|llm|completion|tool)\\b", "severity": "critical", "checklist": ["G4", "E4"]},
+      "message": "Shell command string is built from variables.",
+      "fix": {"summary": "Use execFile/spawn with an argument array and no shell.",
+              "secure_code": {"javascript": "const { execFile } = require('node:child_process');\nexecFile('git', ['log', '--', file], { shell: false, timeout: 30000 }, cb);"}}
+    },
+    {
+      "id": "SCG-INJ-012", "title": "OS command injection (Java / C# / Go)", "category": "Input Validation", "severity": "high",
+      "languages": ["java", "kotlin", "csharp", "go"], "confidence": 0.7,
+      "pattern": "(?:Runtime\\.getRuntime\\(\\)\\.exec\\s*\\([^\\n]*\\+|new\\s+ProcessBuilder\\([^\\n]*\\+|Process\\.Start\\([^\\n]*\\+|exec\\.Command(?:Context)?\\([^\\n]*\"(?:sh|bash|cmd|cmd\\.exe|powershell|pwsh)\"\\s*,\\s*\"(?:-c|/c|-Command)\")",
+      "cwe": "CWE-78", "owasp": "A03:2021-Injection",
+      "message": "Process launched via shell or with concatenated arguments.",
+      "fix": {"summary": "Invoke the binary directly with a fixed argument array; validate all variable parts."}
+    },
+    {
+      "id": "SCG-INJ-020", "title": "Dynamic code execution (eval/exec)", "category": "Input Validation", "severity": "high",
+      "languages": ["python"], "confidence": 0.75,
+      "pattern": "(?<![\\w.])(?:eval|exec)\\s*\\((?!\\s*\\))",
+      "exclude": "literal_eval|#\\s*nosec",
+      "cwe": "CWE-95", "owasp": "A03:2021-Injection",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|langchain|llama_index|llm|completion|chat\\.completions|generate_content)\\b", "severity": "critical", "checklist": ["G4"], "title": "LLM output may reach eval/exec (RCE)", "note": "file calls an LLM; model output must be treated as untrusted input"},
+      "owasp_llm": "LLM05:2025 Improper Output Handling",
+      "message": "eval/exec runs arbitrary code. If any part of the argument is user- or model-controlled this is remote code execution.",
+      "fix": {"summary": "Remove eval/exec. Parse data with json/ast.literal_eval, or dispatch to an allowlisted function map. Run unavoidable code generation in an ephemeral sandbox (E6).",
+              "secure_code": {"python": "import json\nACTIONS = {\"sum\": lambda a: sum(a), \"max\": max}\nreq = json.loads(model_output)\nfn = ACTIONS.get(req.get(\"action\"))\nif fn is None:\n    raise ValueError(\"action not allowed\")\nresult = fn(req[\"args\"])"},
+              "validation": ["Unit test feeds '__import__(\"os\").system(\"id\")' and asserts rejection"]}
+    },
+    {
+      "id": "SCG-INJ-021", "title": "Dynamic code execution (eval / new Function) in JavaScript", "category": "Input Validation", "severity": "high",
+      "languages": ["javascript"], "confidence": 0.75,
+      "pattern": "(?:(?<![\\w.$])eval\\s*\\(|\\bnew\\s+Function\\s*\\(|\\bset(?:Timeout|Interval)\\s*\\(\\s*['\"`])",
+      "cwe": "CWE-95", "owasp": "A03:2021-Injection", "owasp_llm": "LLM05:2025 Improper Output Handling",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|langchain|llm|completion|generateContent)\\b", "severity": "critical", "checklist": ["G4"], "title": "LLM output may reach eval / new Function (RCE)"},
+      "message": "String-to-code execution.",
+      "fix": {"summary": "Use JSON.parse and an allowlisted dispatch table instead of eval."}
+    },
+    {
+      "id": "SCG-INJ-030", "title": "NoSQL injection: request object used as query", "category": "Input Validation", "severity": "high",
+      "languages": ["javascript", "python"], "confidence": 0.75,
+      "pattern": "(?:\\.(?:find|findOne|findOneAndUpdate|updateOne|updateMany|deleteOne|deleteMany|aggregate|count|find_one|update_one|delete_many)\\s*\\(\\s*(?:req\\.(?:body|query|params)|request\\.(?:json|args|get_json\\(\\)))|['\"]\\$where['\"]\\s*:)",
+      "cwe": "CWE-943", "owasp": "A03:2021-Injection",
+      "message": "Untrusted objects passed straight to a NoSQL query allow operator injection ($ne, $gt, $where).",
+      "fix": {"summary": "Build the filter from validated scalar fields; reject keys starting with '$'.",
+              "secure_code": {"javascript": "const email = String(req.body.email);\nconst user = await Users.findOne({ email: { $eq: email } });"}}
+    },
+    {
+      "id": "SCG-INJ-040", "title": "Server-side template injection", "category": "Input Validation", "severity": "high",
+      "languages": ["python", "javascript"], "confidence": 0.7,
+      "pattern": "(?:render_template_string\\s*\\(\\s*(?!['\"])|Template\\s*\\(\\s*(?:request\\.|req\\.|f['\"])|(?:ejs|pug|handlebars|nunjucks)\\.(?:render|compile)\\s*\\(\\s*req\\.)",
+      "cwe": "CWE-1336", "owasp": "A03:2021-Injection",
+      "message": "Template source built from dynamic input enables template injection and often RCE.",
+      "fix": {"summary": "Render static template files and pass data as context variables only."}
+    },
+    {
+      "id": "SCG-INJ-050", "title": "XML external entity (XXE) processing enabled", "category": "Input Validation", "severity": "high",
+      "languages": ["python", "java", "csharp"], "confidence": 0.7,
+      "pattern": "(?:resolve_entities\\s*=\\s*True|XmlResolver\\s*=\\s*new\\s+XmlUrlResolver|DtdProcessing\\s*=\\s*DtdProcessing\\.Parse|DocumentBuilderFactory\\.newInstance\\(\\))",
+      "file_excludes": "disallow-doctype-decl|FEATURE_SECURE_PROCESSING|defusedxml",
+      "cwe": "CWE-611", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "XML parser may resolve external entities (file read / SSRF).",
+      "fix": {"summary": "Disable DTDs/external entities (defusedxml in Python; disallow-doctype-decl in Java; DtdProcessing.Prohibit in .NET)."}
+    },
+    {
+      "id": "SCG-XSS-001", "title": "XSS sink: raw HTML injection (React/Vue/DOM)", "category": "Output Encoding", "severity": "medium",
+      "languages": ["javascript", "html"], "confidence": 0.7,
+      "pattern": "(?:dangerouslySetInnerHTML|\\bv-html\\s*=|\\.(?:innerHTML|outerHTML)\\s*\\+?=(?!\\s*['\"`]{2})|document\\.write(?:ln)?\\s*\\(|insertAdjacentHTML\\s*\\()",
+      "exclude": "DOMPurify\\.sanitize|sanitizeHtml\\(|textContent",
+      "cwe": "CWE-79", "owasp": "A03:2021-Injection", "owasp_llm": "LLM05:2025 Improper Output Handling",
+      "escalate": {"file_requires": "(?i)\\b(openai|anthropic|llm|completion|chat|markdown|marked|assistant)\\b", "severity": "high", "checklist": ["G4"], "title": "LLM/markdown output rendered as raw HTML (XSS / image-exfiltration)"},
+      "message": "Untrusted HTML rendered without sanitization. For LLM output this also enables markdown-image data exfiltration.",
+      "fix": {"summary": "Render as text, or sanitize with DOMPurify and block external images in model output.",
+              "secure_code": {"javascript": "import DOMPurify from 'dompurify';\nconst clean = DOMPurify.sanitize(html, { FORBID_TAGS: ['img', 'style', 'iframe'], FORBID_ATTR: ['style'] });\n<div dangerouslySetInnerHTML={{ __html: clean }} />"}}
+    },
+    {
+      "id": "SCG-XSS-002", "title": "XSS: Angular sanitizer bypass", "category": "Output Encoding", "severity": "high",
+      "languages": ["javascript"], "confidence": 0.8,
+      "pattern": "bypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\\s*\\(",
+      "cwe": "CWE-79", "owasp": "A03:2021-Injection",
+      "message": "Angular's built-in sanitization is explicitly disabled.",
+      "fix": {"summary": "Remove bypassSecurityTrust*; let Angular sanitize, or sanitize server-side with an allowlist."}
+    },
+    {
+      "id": "SCG-XSS-003", "title": "XSS: autoescape disabled / safe markup on dynamic data (Python)", "category": "Output Encoding", "severity": "medium",
+      "languages": ["python", "html"], "confidence": 0.65,
+      "pattern": "(?:autoescape\\s*=\\s*False|\\bMarkup\\s*\\(\\s*(?!['\"])|mark_safe\\s*\\(\\s*(?!['\"])|\\{\\{[^}]*\\|\\s*safe\\s*\\}\\})",
+      "cwe": "CWE-79", "owasp": "A03:2021-Injection",
+      "message": "Output escaping disabled for dynamic content.",
+      "fix": {"summary": "Keep autoescape on; escape with markupsafe.escape or bleach.clean before marking safe."}
+    },
+    {
+      "id": "SCG-SSRF-001", "title": "SSRF: outbound request to user-controlled URL", "category": "API Security", "severity": "high",
+      "languages": ["python", "javascript"], "confidence": 0.7, "classification": "POSSIBLE",
+      "pattern": "(?:(?:requests|httpx|urllib\\.request|urllib3|aiohttp)\\.\\w*\\s*\\(\\s*(?:request\\.(?:args|form|json|values|GET|POST|query_params)|f['\"]https?://\\{)|\\b(?:fetch|axios(?:\\.(?:get|post|put|request))?|got|needle)\\s*\\(\\s*(?:req\\.(?:query|body|params)|`https?://\\$\\{req\\.))",
+      "cwe": "CWE-918", "owasp": "A10:2021-Server-Side Request Forgery",
+      "message": "The destination of a server-side request is controlled by the caller, allowing access to internal services and cloud metadata (169.254.169.254).",
+      "fix": {"summary": "Allowlist hosts/schemes, resolve DNS and reject private/link-local IPs, disable redirects.",
+              "secure_code": {"python": "from urllib.parse import urlparse\nimport ipaddress, socket\nALLOWED_HOSTS = {\"api.partner.example\"}\nu = urlparse(url)\nif u.scheme != \"https\" or u.hostname not in ALLOWED_HOSTS:\n    raise ValueError(\"destination not allowed\")\nif ipaddress.ip_address(socket.gethostbyname(u.hostname)).is_private:\n    raise ValueError(\"private address\")\nrequests.get(url, timeout=10, allow_redirects=False)"}}
+    },
+    {
+      "id": "SCG-RED-001", "title": "Open redirect", "category": "API Security", "severity": "medium",
+      "languages": ["python", "javascript", "java", "csharp"], "confidence": 0.75,
+      "pattern": "(?:redirect\\s*\\(\\s*request\\.(?:args|GET|form|values|query_params)|res\\.redirect\\s*\\(\\s*req\\.(?:query|body|params)|sendRedirect\\s*\\(\\s*request\\.getParameter|Redirect\\s*\\(\\s*(?:returnUrl|Request\\.Query))",
+      "cwe": "CWE-601", "owasp": "A01:2021-Broken Access Control",
+      "message": "Redirect target taken from the request enables phishing and OAuth token theft.",
+      "fix": {"summary": "Only redirect to relative paths or an allowlist of hosts (url_has_allowed_host_and_scheme / Url.IsLocalUrl)."}
+    },
+    {
+      "id": "SCG-PATH-001", "title": "Path traversal: file path from request", "category": "Input Validation", "severity": "high",
+      "languages": ["python", "javascript", "java", "csharp"], "confidence": 0.7,
+      "pattern": "(?:\\bopen\\s*\\([^\\n]*request\\.(?:args|form|json|values|GET|files)|send_file\\s*\\(\\s*request\\.|send_from_directory\\([^)]*request\\.|(?:readFile|readFileSync|createReadStream|sendFile|unlink|writeFile)\\s*\\([^\\n]*req\\.(?:query|params|body)|new\\s+File\\s*\\([^\\n]*getParameter|File\\.(?:ReadAll\\w*|Open\\w*)\\([^\\n]*Request\\.)",
+      "cwe": "CWE-22", "owasp": "A01:2021-Broken Access Control",
+      "message": "File system path derived from user input allows reading/writing arbitrary files (../../etc/passwd).",
+      "fix": {"summary": "Resolve the canonical path and verify it stays under an allowed base directory.",
+              "secure_code": {"python": "from pathlib import Path\nBASE = Path(\"/srv/uploads\").resolve()\ntarget = (BASE / name).resolve()\nif not target.is_relative_to(BASE):\n    raise PermissionError(\"path escapes base dir\")"}}
+    },
+    {
+      "id": "SCG-PATH-002", "title": "Zip Slip: archive extraction without member validation", "category": "Input Validation", "severity": "medium",
+      "languages": ["python", "java"], "confidence": 0.6, "classification": "POSSIBLE",
+      "pattern": "(?:\\.extractall\\s*\\((?![^)]*filter\\s*=)|new\\s+File\\s*\\([^,]+,\\s*\\w*[eE]ntry\\.getName\\(\\)\\))",
+      "cwe": "CWE-22", "owasp": "A01:2021-Broken Access Control",
+      "message": "Archive members with ../ paths can overwrite files outside the target directory.",
+      "fix": {"summary": "Python 3.12+: tar.extractall(path, filter='data'); otherwise validate each member's resolved path stays inside the destination."}
+    },
+    {
+      "id": "SCG-UPL-001", "title": "Unrestricted file upload saved with client filename", "category": "Input Validation", "severity": "high",
+      "languages": ["python", "javascript"], "confidence": 0.7,
+      "pattern": "(?:\\.save\\s*\\([^\\n]*\\.filename(?![^\\n]*secure_filename)|originalname\\b[^\\n]*(?:writeFile|rename|mv)\\()",
+      "cwe": "CWE-434", "owasp": "A04:2021-Insecure Design",
+      "message": "Uploaded file is stored using the attacker-supplied name without type/extension validation.",
+      "fix": {"summary": "Generate a server-side name, allowlist extensions + MIME (magic bytes), cap size, store outside web root.",
+              "secure_code": {"python": "from werkzeug.utils import secure_filename\nimport uuid\nALLOWED = {\".png\", \".jpg\", \".pdf\"}\next = Path(secure_filename(f.filename)).suffix.lower()\nif ext not in ALLOWED:\n    abort(400)\nf.save(UPLOAD_DIR / f\"{uuid.uuid4()}{ext}\")"}}
+    },
+    {
+      "id": "SCG-DES-001", "title": "Insecure deserialization (Python pickle / yaml.load / marshal)", "category": "Input Validation", "severity": "high",
+      "languages": ["python"], "confidence": 0.8,
+      "pattern": "(?:\\b(?:pickle|cPickle|dill|cloudpickle|_pickle)\\.loads?\\s*\\(|\\bmarshal\\.loads\\s*\\(|\\bshelve\\.open\\s*\\(|\\byaml\\.(?:unsafe_load|load)\\s*\\((?![^)]*(?:SafeLoader|CSafeLoader))|jsonpickle\\.decode\\s*\\()",
+      "cwe": "CWE-502", "owasp": "A08:2021-Software and Data Integrity Failures",
+      "checklist": ["D2"],
+      "message": "Deserializing untrusted bytes with pickle/yaml.load executes attacker-controlled code.",
+      "fix": {"summary": "Use json or yaml.safe_load; for ML weights use safetensors.",
+              "secure_code": {"python": "import yaml, json\ncfg = yaml.safe_load(stream)\ndata = json.loads(payload)\n# models: from safetensors.torch import load_file; weights = load_file(path)"}}
+    },
+    {
+      "id": "SCG-DES-002", "title": "Insecure deserialization (Java / .NET / Node / PHP)", "category": "Input Validation", "severity": "high",
+      "languages": ["java", "kotlin", "csharp", "javascript", "php"], "confidence": 0.75,
+      "pattern": "(?:new\\s+ObjectInputStream\\s*\\(|\\bXMLDecoder\\s*\\(|\\bBinaryFormatter\\b|\\bNetDataContractSerializer\\b|\\bLosFormatter\\b|TypeNameHandling\\s*=\\s*TypeNameHandling\\.(?:All|Auto|Objects)|require\\(['\"]node-serialize['\"]\\)|\\bunserialize\\s*\\(\\s*\\$_(?:GET|POST|REQUEST|COOKIE))",
+      "cwe": "CWE-502", "owasp": "A08:2021-Software and Data Integrity Failures",
+      "message": "Polymorphic/native deserialization of untrusted input leads to RCE gadget chains.",
+      "fix": {"summary": "Use data-only formats (JSON with explicit DTOs); set TypeNameHandling.None; apply ObjectInputFilter allowlists."}
+    },
+    {
+      "id": "SCG-CRY-001", "title": "Weak hash algorithm (MD5/SHA-1)", "category": "Cryptography", "severity": "medium",
+      "languages": ["code"], "confidence": 0.7,
+      "pattern": "(?:hashlib\\.(?:md5|sha1)\\s*\\((?![^)]*usedforsecurity\\s*=\\s*False)|createHash\\s*\\(\\s*['\"](?:md5|sha1)['\"]|MessageDigest\\.getInstance\\s*\\(\\s*\"(?:MD5|SHA-?1)\"|\\b(?:MD5|SHA1)(?:CryptoServiceProvider|\\.Create)\\b|\"crypto/(?:md5|sha1)\")",
+      "cwe": "CWE-328", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "MD5/SHA-1 are collision-broken. Unsafe for signatures, password hashing, integrity or tokens.",
+      "fix": {"summary": "Use SHA-256+ for integrity, HMAC-SHA256 for MACs, and Argon2id/bcrypt/scrypt for passwords. If non-security (cache key), mark usedforsecurity=False."}
+    },
+    {
+      "id": "SCG-CRY-002", "title": "Weak cipher or mode (DES/3DES/RC4/ECB)", "category": "Cryptography", "severity": "high",
+      "languages": ["code"], "confidence": 0.8,
+      "pattern": "(?:\\b(?:DES|DES3|ARC4|ARC2|Blowfish)\\.new\\s*\\(|\\bMODE_ECB\\b|modes\\.ECB\\s*\\(|Cipher\\.getInstance\\s*\\(\\s*\"(?:DES|DESede|RC4|RC2|Blowfish|AES)(?:/ECB[^\"]*)?\"|Cipher\\.getInstance\\s*\\(\\s*\"[^\"]*/ECB/|createCipher(?:iv)?\\s*\\(\\s*['\"](?:des|des-ede3?|rc4|bf|[a-z0-9-]*-ecb)['\"]|\\bcrypto\\.createCipher\\s*\\(|\\b(?:DESCryptoServiceProvider|TripleDESCryptoServiceProvider|RC2CryptoServiceProvider)\\b|CipherMode\\.ECB)",
+      "cwe": "CWE-327", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Broken or deterministic encryption leaks plaintext patterns or can be brute-forced.",
+      "fix": {"summary": "Use AES-256-GCM (or ChaCha20-Poly1305) with a random 96-bit nonce per message.",
+              "secure_code": {"python": "from cryptography.hazmat.primitives.ciphers.aead import AESGCM\nimport os\nkey = AESGCM.generate_key(bit_length=256)\nnonce = os.urandom(12)\nct = AESGCM(key).encrypt(nonce, plaintext, associated_data)",
+                              "java": "Cipher c = Cipher.getInstance(\"AES/GCM/NoPadding\");\nbyte[] iv = new byte[12]; new SecureRandom().nextBytes(iv);\nc.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));"}}
+    },
+    {
+      "id": "SCG-CRY-003", "title": "Insecure randomness for security value", "category": "Cryptography", "severity": "medium",
+      "languages": ["code"], "confidence": 0.7,
+      "pattern": "(?i)(?:token|password|passwd|secret|otp|nonce|salt|session|api_?key|reset|csrf)\\w*\\s*[:=][^\\n]*(?:\\brandom\\.(?:random|randint|choice|choices|randrange|getrandbits|sample)\\s*\\(|Math\\.random\\s*\\(|new\\s+Random\\s*\\(|\\brand\\.(?:Intn|Int)\\s*\\()",
+      "cwe": "CWE-338", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Predictable PRNG used to generate a secret/token.",
+      "fix": {"summary": "Use a CSPRNG: secrets.token_urlsafe (Python), crypto.randomBytes/randomUUID (Node), SecureRandom (Java), RandomNumberGenerator (.NET), crypto/rand (Go)."}
+    },
+    {
+      "id": "SCG-CRY-004", "title": "Hardcoded IV / salt / nonce", "category": "Cryptography", "severity": "medium",
+      "languages": ["code"], "confidence": 0.65,
+      "pattern": "(?i)\\b(?:iv|salt|nonce|init_vector)\\s*[:=]\\s*(?:b|new\\s+byte\\[\\]\\s*)?['\"{][^'\"}\\n]{8,}['\"}]",
+      "cwe": "CWE-329", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Static IV/salt makes encryption deterministic and enables precomputation attacks.",
+      "fix": {"summary": "Generate IV/salt per operation with a CSPRNG and store it alongside the ciphertext/hash."}
+    },
+    {
+      "id": "SCG-CRY-005", "title": "Weak RSA/DH key size", "category": "Cryptography", "severity": "medium",
+      "languages": ["code"], "confidence": 0.8,
+      "pattern": "(?:key_size\\s*=\\s*(?:512|768|1024)\\b|modulusLength\\s*:\\s*(?:512|768|1024)\\b|\\.initialize\\s*\\(\\s*(?:512|768|1024)\\s*[,)]|RSA\\.generate\\s*\\(\\s*(?:512|768|1024)\\b|new\\s+RSACryptoServiceProvider\\s*\\(\\s*(?:512|768|1024)\\s*\\))",
+      "cwe": "CWE-326", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Key length below 2048 bits is factorable.",
+      "fix": {"summary": "Use RSA >= 3072 (or 2048 minimum) or prefer ECDSA P-256 / Ed25519."}
+    },
+    {
+      "id": "SCG-JWT-001", "title": "JWT signature verification disabled or 'none' algorithm", "category": "Authentication", "severity": "critical",
+      "languages": ["code"], "confidence": 0.85,
+      "pattern": "(?i)(?:algorithms\\s*=\\s*\\[[^\\]]*['\"]none['\"]|['\"]?alg['\"]?\\s*:\\s*['\"]none['\"]|verify_signature['\"]?\\s*:\\s*False|jwt\\.decode\\([^\\n]*verify\\s*=\\s*False|ignoreExpiration\\s*:\\s*true|ValidateIssuerSigningKey\\s*=\\s*false|RequireSignedTokens\\s*=\\s*false|ValidateLifetime\\s*=\\s*false)",
+      "cwe": "CWE-347", "owasp": "A07:2021-Identification and Authentication Failures",
+      "message": "Tokens are accepted without signature/expiry validation: any forged token authenticates (authentication bypass).",
+      "fix": {"summary": "Verify signature with a pinned algorithm, issuer, audience and expiry.",
+              "secure_code": {"python": "claims = jwt.decode(token, key=public_key, algorithms=[\"RS256\"], audience=EXPECTED_AUD, issuer=EXPECTED_ISS)",
+                              "javascript": "const claims = jwt.verify(token, publicKey, { algorithms: ['RS256'], audience: AUD, issuer: ISS });"}}
+    },
+    {
+      "id": "SCG-TLS-001", "title": "TLS certificate validation disabled", "category": "Transport Security", "severity": "high",
+      "languages": ["code", "config"], "confidence": 0.9,
+      "pattern": "(?:\\bverify\\s*=\\s*False\\b|ssl\\._create_unverified_context|\\bCERT_NONE\\b|check_hostname\\s*=\\s*False|rejectUnauthorized\\s*:\\s*false|NODE_TLS_REJECT_UNAUTHORIZED['\"]?\\s*[=:]\\s*['\"]?0|InsecureSkipVerify\\s*:\\s*true|ServerCertificate(?:Custom)?ValidationCallback\\s*[+]?=[^\\n]*=>\\s*true|DangerousAcceptAnyServerCertificateValidator|NoopHostnameVerifier|ALLOW_ALL_HOSTNAME_VERIFIER|TrustAllCerts|\\bstrict-ssl\\s*=\\s*false|sslVerify\\s*=\\s*false|--insecure\\b|curl\\s+-k\\b)",
+      "cwe": "CWE-295", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Disabling certificate validation allows man-in-the-middle interception of credentials and data.",
+      "fix": {"summary": "Remove the override; trust the corporate CA via the system/OS store or REQUESTS_CA_BUNDLE / NODE_EXTRA_CA_CERTS.",
+              "secure_code": {"python": "requests.get(url, timeout=10)  # verify=True default; for corporate CA: verify='/etc/ssl/certs/corp-ca.pem'",
+                              "javascript": "// set NODE_EXTRA_CA_CERTS=/path/corp-ca.pem instead of rejectUnauthorized:false"}}
+    },
+    {
+      "id": "SCG-TLS-002", "title": "Deprecated TLS/SSL protocol version", "category": "Transport Security", "severity": "medium",
+      "languages": ["code", "config"], "confidence": 0.8,
+      "pattern": "(?:PROTOCOL_(?:SSLv2|SSLv3|TLSv1|TLSv1_1)\\b|SslProtocols\\.(?:Ssl2|Ssl3|Tls|Tls11)\\b|MinVersion\\s*:\\s*tls\\.VersionTLS1[01]\\b|min(?:imum)?_tls_version\\s*=\\s*\"(?:TLS1_0|TLS1_1|1\\.0|1\\.1)\"|minimumTlsVersion['\"]?\\s*:\\s*['\"](?:TLS1_0|TLS1_1)['\"]|secureProtocol\\s*:\\s*['\"](?:TLSv1_method|TLSv1_1_method|SSLv3_method)['\"])",
+      "cwe": "CWE-326", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "TLS < 1.2 has known weaknesses and fails most compliance baselines.",
+      "fix": {"summary": "Require TLS 1.2 minimum (TLS 1.3 preferred)."}
+    },
+    {
+      "id": "SCG-TLS-003", "title": "Cleartext HTTP endpoint", "category": "Transport Security", "severity": "low",
+      "languages": ["code"], "confidence": 0.5, "classification": "BEST_PRACTICE",
+      "pattern": "['\"`]http://(?!localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal|example\\.|www\\.w3\\.org|schemas\\.|json-schema\\.org|xmlns|purl\\.org|maven\\.apache\\.org)[\\w.-]+",
+      "cwe": "CWE-319", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Data and credentials sent over HTTP can be intercepted.",
+      "fix": {"summary": "Use https:// endpoints."}
+    },
+    {
+      "id": "SCG-AUTH-001", "title": "Debug mode enabled", "category": "Authentication", "severity": "medium",
+      "languages": ["python", "javascript", "config"], "confidence": 0.7,
+      "pattern": "(?:app\\.run\\s*\\([^\\n]*debug\\s*=\\s*True|^\\s*DEBUG\\s*=\\s*True\\b|FLASK_DEBUG\\s*=\\s*1|['\"]?debug['\"]?\\s*:\\s*true\\s*,?\\s*$)",
+      "cwe": "CWE-489", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Debug mode exposes stack traces, config and (Flask/Werkzeug) an interactive code console.",
+      "fix": {"summary": "Drive debug from environment and default to False.", "secure_code": {"python": "app.run(debug=os.getenv(\"APP_DEBUG\") == \"1\")"}}
+    },
+    {
+      "id": "SCG-AUTH-002", "title": "Permissive CORS (wildcard origin)", "category": "API Security", "severity": "medium",
+      "languages": ["code", "config"], "confidence": 0.7,
+      "pattern": "(?:Access-Control-Allow-Origin['\"]?\\s*[:,]\\s*['\"]\\*|allow_origins\\s*=\\s*\\[\\s*['\"]\\*['\"]|CORS\\s*\\([^\\n]*origins\\s*=\\s*['\"]\\*|\\borigin\\s*:\\s*(?:['\"]\\*['\"]|true)\\b|AllowAnyOrigin\\s*\\(\\)|SetIsOriginAllowed\\s*\\(\\s*_\\s*=>\\s*true)",
+      "cwe": "CWE-942", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Any website can call this API from a victim's browser; combined with credentials this leaks user data.",
+      "fix": {"summary": "Allowlist explicit trusted origins; never combine wildcard with allow_credentials."}
+    },
+    {
+      "id": "SCG-AUTH-003", "title": "CSRF protection disabled", "category": "Authentication", "severity": "medium",
+      "languages": ["code", "config"], "confidence": 0.75,
+      "pattern": "(?:@csrf_exempt|WTF_CSRF_ENABLED\\s*=\\s*False|csrf\\(\\)\\.disable\\(\\)|\\.csrf\\s*\\([^)]*disable|\\[IgnoreAntiforgeryToken\\]|csrf\\s*:\\s*false)",
+      "cwe": "CWE-352", "owasp": "A01:2021-Broken Access Control",
+      "message": "State-changing endpoints can be triggered cross-site with the victim's session.",
+      "fix": {"summary": "Keep framework CSRF protection on; for token-only APIs require Authorization headers and SameSite=strict cookies."}
+    },
+    {
+      "id": "SCG-AUTH-004", "title": "Security control left as TODO (AI placeholder)", "category": "Authorization", "severity": "medium",
+      "languages": ["code"], "confidence": 0.6, "classification": "POSSIBLE", "include_comments": true, "tags": ["ai-generated"],
+      "pattern": "(?i)\\b(?:TODO|FIXME|XXX|HACK)\\b.{0,60}\\b(?:auth[a-z]*|permission|access control|rbac|validat\\w*|saniti[sz]\\w*|csrf|encrypt\\w*|rate.?limit|security|verify)\\b",
+      "cwe": "CWE-862", "owasp": "A04:2021-Insecure Design",
+      "message": "A security control is acknowledged but not implemented. Generated scaffolds commonly ship like this.",
+      "fix": {"summary": "Implement the control now or block the code path (fail closed) until it exists."}
+    },
+    {
+      "id": "SCG-AUTH-005", "title": "Authentication bypass / mock authentication", "category": "Authentication", "severity": "high",
+      "languages": ["code", "config"], "confidence": 0.6, "classification": "POSSIBLE", "tags": ["ai-generated"],
+      "pattern": "(?i)\\b(?:skip_?auth|bypass_?auth|disable_?auth|auth_?disabled|no_?auth\\s*=\\s*true|mock_?auth|fake_?auth|allow_?all\\s*=\\s*true|AUTH_ENABLED\\s*[:=]\\s*(?:false|0)|is_?admin\\s*[:=]\\s*(?:True|true)\\b|LOGIN_DISABLED\\s*=\\s*True)",
+      "cwe": "CWE-287", "owasp": "A07:2021-Identification and Authentication Failures",
+      "message": "Authentication appears to be stubbed, disabled or hardcoded to privileged.",
+      "fix": {"summary": "Remove bypass flags; enforce real identity (OIDC/Entra ID) in every environment, use test doubles only inside test code."}
+    },
+    {
+      "id": "SCG-AUTH-006", "title": "Authorization decision from client-controlled data", "category": "Authorization", "severity": "high",
+      "languages": ["python", "javascript", "java", "csharp"], "confidence": 0.65, "classification": "POSSIBLE",
+      "pattern": "(?:req\\.(?:body|query|headers|cookies)\\.?\\[?['\"]?(?:role|roles|isAdmin|is_admin|admin|permissions|userId|user_id)\\b|request\\.(?:args|json|form|headers|cookies)\\.get\\s*\\(\\s*['\"](?:role|roles|is_admin|admin|permissions|user_id)['\"]|getParameter\\s*\\(\\s*\"(?:role|isAdmin|userId)\"\\))",
+      "cwe": "CWE-639", "owasp": "A01:2021-Broken Access Control",
+      "message": "Role/identity is read from the request instead of the authenticated session: privilege escalation / IDOR.",
+      "fix": {"summary": "Derive identity and roles from the validated token/session server-side and enforce object-level ownership checks."}
+    },
+    {
+      "id": "SCG-AUTH-007", "title": "Session cookie without Secure/HttpOnly", "category": "Authentication", "severity": "medium",
+      "languages": ["code", "config"], "confidence": 0.75,
+      "pattern": "(?:SESSION_COOKIE_(?:SECURE|HTTPONLY)\\s*=\\s*False|\\bhttpOnly\\s*:\\s*false|\\bsecure\\s*:\\s*false\\b|HttpOnly\\s*=\\s*false|CookieSecurePolicy\\.None)",
+      "cwe": "CWE-614", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Session cookies readable by JS or sent over HTTP enable session hijacking.",
+      "fix": {"summary": "Set Secure, HttpOnly and SameSite=Lax/Strict on session cookies."}
+    },
+    {
+      "id": "SCG-LOG-001", "title": "Sensitive data written to logs", "category": "Logging", "severity": "medium",
+      "languages": ["code"], "confidence": 0.6, "classification": "POSSIBLE",
+      "pattern": "(?i)(?:\\blog(?:ger|ging)?\\.\\w+|\\bconsole\\.\\w+|\\bprint|System\\.out\\.print\\w*|_logger\\.\\w+|\\bLog\\.\\w+|\\bfmt\\.Print\\w*)\\s*\\([^\\n]*\\b(?:password|passwd|secret|api_?key|access_?token|refresh_?token|auth_?token|bearer|authorization|credential|ssn|credit_?card|card_?number)\\b",
+      "exclude": "(?i)redact|mask|\\*\\*\\*|sanitiz|missing|required|invalid|not set|is empty|length",
+      "cwe": "CWE-532", "owasp": "A09:2021-Security Logging and Monitoring Failures",
+      "message": "Secrets/PII in logs propagate to SIEM, support tooling and AI log analyzers.",
+      "fix": {"summary": "Log identifiers or hashes, never the secret; add a redaction filter to the logger."}
+    },
+    {
+      "id": "SCG-LOG-002", "title": "Stack trace / exception detail returned to client", "category": "Logging", "severity": "low",
+      "languages": ["python", "javascript", "java"], "confidence": 0.6,
+      "pattern": "(?:return[^\\n]*traceback\\.format_exc\\(\\)|res\\.(?:send|json|status\\(\\d+\\)\\.(?:send|json))\\s*\\(\\s*(?:err|error|e)(?:\\.stack)?\\s*\\)|e\\.printStackTrace\\(\\))",
+      "cwe": "CWE-209", "owasp": "A04:2021-Insecure Design",
+      "message": "Internal error details aid attackers in reconnaissance.",
+      "fix": {"summary": "Return a generic error with a correlation ID; log details server-side."}
+    },
+    {
+      "id": "SCG-API-001", "title": "Mass assignment from request body", "category": "API Security", "severity": "medium",
+      "languages": ["python", "javascript"], "confidence": 0.65,
+      "pattern": "(?:\\(\\s*\\*\\*request\\.(?:json|form|data|get_json\\(\\))|Object\\.assign\\s*\\(\\s*\\w+\\s*,\\s*req\\.body\\s*\\)|\\.(?:create|update|insert|save|build)\\s*\\(\\s*req\\.body\\s*\\)|new\\s+\\w+\\s*\\(\\s*req\\.body\\s*\\))",
+      "cwe": "CWE-915", "owasp": "API3:2023-Broken Object Property Level Authorization",
+      "message": "Clients can set fields they should not control (role, owner_id, price).",
+      "fix": {"summary": "Bind to an explicit DTO / schema (pydantic, zod, joi) with an allowlist of writable fields."}
+    },
+    {
+      "id": "SCG-API-002", "title": "Service bound to all interfaces", "category": "API Security", "severity": "low",
+      "languages": ["code"], "confidence": 0.5, "classification": "BEST_PRACTICE",
+      "pattern": "(?:host\\s*=\\s*['\"]0\\.0\\.0\\.0['\"]|\\.listen\\s*\\(\\s*\\d+\\s*,\\s*['\"]0\\.0\\.0\\.0['\"]|--host[ =]0\\.0\\.0\\.0)",
+      "cwe": "CWE-1327", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Local tools/MCP servers listening on 0.0.0.0 are reachable from the network.",
+      "fix": {"summary": "Bind to 127.0.0.1 for local tools; expose deliberately behind auth for services."}
+    },
+    {
+      "id": "SCG-OBF-001", "title": "Encoded payload decoded and executed (Python)", "category": "Dependency Security", "severity": "high",
+      "languages": ["python"], "confidence": 0.9,
+      "pattern": "\\b(?:exec|eval)\\s*\\(\\s*(?:compile\\s*\\(\\s*)?(?:base64\\.(?:b64decode|b32decode|b85decode|a85decode|urlsafe_b64decode)|codecs\\.decode|zlib\\.decompress|bz2\\.decompress|lzma\\.decompress|gzip\\.decompress|marshal\\.loads|bytes\\.fromhex|binascii\\.(?:unhexlify|a2b_base64)|__import__\\s*\\(\\s*['\"](?:base64|zlib|marshal|codecs)['\"])",
+      "cwe": "CWE-506", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B5", "B4"],
+      "message": "Decoding a blob and executing it hides what the code does from reviewers and scanners; this is the most common shape of malicious packages and droppers.",
+      "fix": {"summary": "Remove the encoded payload and commit the readable source; if it came from a dependency, treat the package as compromised and report it."}
+    },
+    {
+      "id": "SCG-OBF-002", "title": "Encoded payload decoded and executed (JavaScript/TypeScript)", "category": "Dependency Security", "severity": "high",
+      "languages": ["javascript", "typescript"], "confidence": 0.9,
+      "pattern": "(?:\\beval|\\bnew\\s+Function|(?<![.\\w$])Function)\\s*\\(\\s*(?:atob\\s*\\(|Buffer\\.from\\s*\\([^)]*['\"](?:base64|hex)['\"]\\s*\\)|unescape\\s*\\(|decodeURIComponent\\s*\\(\\s*escape|String\\.fromCharCode|require\\s*\\(\\s*['\"]zlib['\"]\\s*\\))",
+      "cwe": "CWE-506", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B5", "B4"],
+      "message": "Decoding a blob and executing it hides what the code does from reviewers and scanners; this is the most common shape of malicious npm packages.",
+      "fix": {"summary": "Remove the encoded payload and commit the readable source; if it came from a dependency, treat the package as compromised and report it."}
+    },
+    {
+      "id": "SCG-OBF-003", "title": "Large encoded blob or char-code chain in source", "category": "Dependency Security", "severity": "medium",
+      "languages": ["code"], "confidence": 0.5, "classification": "POSSIBLE", "max_action": "warn",
+      "exclude_paths": ["*.min.js", "*.min.css", "*/vendor/*", "*/dist/*", "*/build/*", "*.map", "*.lock", "*-lock.json", "*.svg"],
+      "pattern": "(?:['\"`](?![0-9a-fA-F]{400,}['\"`])(?!data:)[A-Za-z0-9+/]{400,}={0,2}['\"`]|(?:\\\\x[0-9a-fA-F]{2}){60,}|String\\.fromCharCode\\s*\\((?:\\s*(?:0x)?[0-9a-fA-F]+\\s*,){20,}|(?:\\b(?:0x[0-9a-fA-F]{2}|\\d{2,3})\\s*,\\s*){80,})",
+      "cwe": "CWE-506", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B5", "B4"],
+      "message": "Long base64/hex strings and char-code arrays are typical of obfuscated droppers. Legitimate cases (embedded fonts, test vectors) should live in data files, not code.",
+      "fix": {"summary": "Move legitimate binary data to a separate asset file with a comment on its origin; decode and inspect anything you cannot explain."}
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "description": "FR-401 dependency licence policy. Patterns are case-insensitive fnmatch on the SPDX id or licence name. 'deny' is High, 'review' is Medium. Findings carry checklist A3 (legal / third-party validation), so they are informational for internal scopes and need legal attestation for partner, customer and open-source distribution. Override per organisation in this file.",
+  "deny": ["AGPL*", "*Affero*", "SSPL*", "*Server Side Public*", "BUSL*", "*Business Source*", "*Commons Clause*", "CC-BY-NC*", "*NonCommercial*", "Elastic-2.0", "*Elastic License*", "UNLICENSED", "SEE LICENSE IN*", "Proprietary"],
+  "review": ["GPL*", "*General Public License*", "LGPL*", "*Lesser General*", "MPL*", "*Mozilla Public*", "EPL*", "*Eclipse Public*", "EUPL*", "CDDL*", "OSL*", "CC-BY-SA*", "*ShareAlike*", "WTFPL", "Unknown"],
+  "max_findings": 50
+}

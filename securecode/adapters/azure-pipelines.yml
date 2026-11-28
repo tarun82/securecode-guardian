@@ -1,0 +1,30 @@
+# SecureCode Guardian - Azure DevOps pipeline. Use as its own pipeline or copy the job into azure-pipelines.yml.
+# The SARIF artifact named CodeAnalysisLogs is picked up by the "SARIF SAST Scans Tab" extension.
+trigger:
+  branches:
+    include: [main, master]
+pr:
+  branches:
+    include: ['*']
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 0
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.12'
+  - script: python .securecode/scg.py scan --all --ci --online
+    displayName: SecureCode Guardian scan (Block (CI) items enforced)
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    inputs:
+      PathtoPublish: .securecode/out/scg-report.sarif
+      ArtifactName: CodeAnalysisLogs
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    inputs:
+      PathtoPublish: .securecode/out
+      ArtifactName: securecode-report

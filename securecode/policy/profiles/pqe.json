@@ -1,0 +1,17 @@
+{
+  "_about": "Organisation profile derived from the PQE AI Security Guardrails playbook. Replace placeholder hosts with your real gateway/registry hosts.",
+  "approved_llm_endpoints": ["pqe-ai-gateway", "nyra", "gnai", "openai.azure.com"],
+  "approved_model_aliases": ["pqe-prod-default", "pqe-prod-reasoning"],
+  "approved_registries": ["artifactory", "af01p", "internal-mirror"],
+  "approved_mcp_packages": [],
+  "internal_markers": [
+    "(?i)\\biapm[-_ ]?\\d{3,}\\b",
+    "(?i)\\bhsd[-_]?es\\b|hsdes\\.",
+    "(?i)\\b[\\w.-]*artifactory[\\w.-]*\\b",
+    "(?i)\\b1source\\b",
+    "(?i)\\b(?!www\\.|software\\.|community\\.|ark\\.|download\\.|edc\\.|cdrdv2\\.)[\\w-]+(?:\\.[\\w-]+)*\\.intel\\.com\\b",
+    "(?i)\\bITS0[35]0\\b"
+  ],
+  "codenames": [],
+  "app_registry_id_pattern": "(?i)\\biapm[-_ ]?\\d{3,}\\b"
+}

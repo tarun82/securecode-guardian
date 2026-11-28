@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "_note": "Small offline seed list. 'popular' drives edit-distance typosquat detection; 'malicious' are documented incidents ('*' = all versions). Extend via your internal threat-intel feed.",
+  "popular": {
+    "PyPI": ["requests", "urllib3", "numpy", "pandas", "django", "flask", "fastapi", "pydantic", "boto3", "botocore", "openai",
+             "anthropic", "langchain", "langgraph", "llama-index", "transformers", "torch", "tensorflow", "scikit-learn", "cryptography",
+             "pyyaml", "setuptools", "beautifulsoup4", "matplotlib", "pillow", "sqlalchemy", "jinja2", "click", "pytest", "httpx",
+             "aiohttp", "uvicorn", "gunicorn", "celery", "redis", "psycopg2", "pymongo", "paramiko", "pyjwt", "python-dateutil",
+             "colorama", "jellyfish", "selenium", "scrapy", "azure-identity", "azure-storage-blob", "google-cloud-storage",
+             "tiktoken", "huggingface-hub", "safetensors", "datasets", "mcp", "fastmcp", "semantic-kernel", "crewai", "autogen"],
+    "npm": ["react", "react-dom", "express", "lodash", "axios", "chalk", "commander", "moment", "webpack", "typescript", "next",
+            "vue", "dotenv", "jsonwebtoken", "mongoose", "openai", "@anthropic-ai/sdk", "langchain", "zod", "prisma", "eslint",
+            "prettier", "jest", "vitest", "vite", "socket.io", "cors", "helmet", "bcrypt", "uuid", "yargs", "debug", "request",
+            "node-fetch", "cross-env", "electron", "puppeteer", "playwright", "@modelcontextprotocol/sdk", "ws", "body-parser"],
+    "crates.io": ["serde", "serde_json", "tokio", "rand", "reqwest", "clap", "anyhow", "thiserror", "regex", "chrono", "log",
+                  "tracing", "futures", "hyper", "axum", "rust_decimal", "uuid", "once_cell", "lazy_static", "itertools", "bytes",
+                  "sqlx", "diesel", "rustls", "openssl", "ring", "base64", "env_logger", "async-trait", "rmcp"],
+    "NuGet": ["newtonsoft.json", "serilog", "automapper", "dapper", "polly", "xunit", "nunit", "moq", "fluentvalidation", "mediatr",
+              "swashbuckle.aspnetcore", "microsoft.extensions.logging", "microsoft.entityframeworkcore", "system.text.json",
+              "azure.identity", "azure.storage.blobs", "stackexchange.redis", "nethereum.web3", "bouncycastle.cryptography",
+              "modelcontextprotocol", "microsoft.semantickernel"]
+  },
+  "malicious": {
+    "PyPI": {"colourama": "*", "python3-dateutil": "*", "jeilyfish": "*", "setup-tools": "*", "urlib3": "*", "requestes": "*",
+             "djanga": "*", "acqusition": "*", "apidev-coop": "*", "bzip": "*", "crypt": "*", "openai-official": "*", "torchtriton": "*"},
+    "npm": {"crossenv": "*", "flatmap-stream": "*", "event-stream": ["3.3.6"], "eslint-scope": ["3.7.2"], "ua-parser-js": ["0.7.29", "0.8.0", "1.0.0"],
+            "coa": ["2.0.3", "2.0.4", "2.1.1", "2.1.3", "3.0.1", "3.1.3"], "rc": ["1.2.9", "1.3.9", "2.3.9"], "node-ipc": ["10.1.1", "10.1.2"],
+            "discord.js-user": "*", "babelcli": "*", "mongose": "*", "http-proxy-agent-v5": "*"},
+    "crates.io": {"rustdecimal": "*", "faster_log": "*", "async_println": "*"},
+    "Go": {"github.com/boltdb-go/bolt": "*"}
+  }
+}

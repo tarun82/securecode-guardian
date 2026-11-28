@@ -1,0 +1,41 @@
+name: SecureCode Guardian
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  security-events: write
+
+# Actions are pinned to full commit SHAs (rule SCG-CI-003); the comment is the release it points to, so Dependabot can update both.
+jobs:
+  securecode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      # Full deterministic scan; Block(CI) checklist items are enforced here (checklist SS5).
+      - name: Scan
+        run: python .securecode/scg.py scan --all --ci --online
+      # Needs GitHub Advanced Security; without it the report artifact below still has everything.
+      - name: Upload SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: .securecode/out/scg-report.sarif
+          category: securecode-guardian
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: securecode-report
+          path: |
+            .securecode/out/scg-report.html
+            .securecode/out/scg-report.md
+            .securecode/out/scg-report.json

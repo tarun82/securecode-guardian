@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SecureCode Guardian - AI agent output (.securecode/out/ai-findings.json)",
+  "description": "Written by the IDE agents, folded in by `scg.py merge`. AI may add findings, evidence and fixes; it can never remove or downgrade deterministic findings. Evidence is verified at file:line; unverified findings are capped at confidence 0.4 and cannot block.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "required": ["agent", "title", "severity", "file", "line", "category", "evidence"],
+        "properties": {
+          "agent": {"enum": ["secret-detection", "dependency-risk", "threat-modeling", "compliance", "remediation", "repository-context"]},
+          "rule_id": {"type": "string", "description": "Short slug, e.g. IDOR-ORDERS. Prefixed with AI- by the engine."},
+          "title": {"type": "string", "maxLength": 140},
+          "severity": {"enum": ["critical", "high", "medium", "low"]},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "classification": {"enum": ["CONFIRMED", "LIKELY", "POSSIBLE"]},
+          "file": {"type": "string", "description": "Repo-relative path with forward slashes"},
+          "line": {"type": "integer", "minimum": 1},
+          "category": {"type": "string", "examples": ["Authentication", "Authorization", "Secrets", "Logging", "Input Validation", "Output Encoding", "Cryptography", "Transport Security", "API Security", "Dependency Security", "Container Security", "Cloud Security", "AI Agent Security", "Governance"]},
+          "checklist": {"type": "array", "items": {"type": "string", "pattern": "^([A-H][0-9]+|PARTNER_LEAK)$"}},
+          "cwe": {"type": "string", "pattern": "^CWE-[0-9]+$"},
+          "owasp": {"type": "string"},
+          "owasp_llm": {"type": "string"},
+          "evidence": {
+            "type": "object",
+            "required": ["vulnerable_code", "detection_reason"],
+            "properties": {
+              "vulnerable_code": {"type": "string", "description": "Copied exactly from the file at/near `line` (at least 6 chars). Redact secrets."},
+              "detection_reason": {"type": "string", "maxLength": 600}
+            }
+          },
+          "exploitability": {
+            "type": "object",
+            "properties": {"likelihood": {"enum": ["Low", "Medium", "High"]}, "impact": {"enum": ["Low", "Medium", "High", "Critical"]}}
+          },
+          "threat_model": {"$ref": "#/$defs/threat_model"},
+          "remediation": {
+            "type": "object",
+            "properties": {"explanation": {"type": "string"}, "secure_code": {"type": "string"}, "validation_steps": {"type": "array", "items": {"type": "string"}}}
+          }
+        }
+      }
+    },
+    "threat_models": {"type": "object", "additionalProperties": {"$ref": "#/$defs/threat_model"}, "description": "Keyed by existing finding ID (SCG-XXXXXXXX)"},
+    "triage": {
+      "type": "object",
+      "description": "Recorded only. Never suppresses; humans use scg-ignore.",
+      "additionalProperties": {"type": "object", "properties": {"verdict": {"type": "string"}, "reason": {"type": "string"}}}
+    },
+    "remediations": {
+      "type": "object",
+      "description": "Keyed by existing finding ID",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "executive_explanation": {"type": "string"}, "technical_explanation": {"type": "string"}, "explanation": {"type": "string"},
+          "secure_code": {"type": "string"}, "developer_instructions": {"type": "array", "items": {"type": "string"}},
+          "validation_steps": {"type": "array", "items": {"type": "string"}}, "unit_tests": {"type": "string"},
+          "security_test_cases": {"type": "array", "items": {"type": "string"}}, "regression_test_cases": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "controls_reviewed": {
+      "type": "array",
+      "items": {"type": "object", "required": ["id", "status"], "properties": {"id": {"type": "string"}, "status": {"enum": ["MET", "NOT_MET", "NEEDS_ATTESTATION"]}, "evidence": {"type": "string"}}}
+    }
+  },
+  "$defs": {
+    "threat_model": {
+      "type": "object",
+      "properties": {
+        "data_flow": {"type": "string"}, "trust_boundary": {"type": "string"}, "root_cause": {"type": "string"},
+        "exploit_path": {"type": "string"}, "business_impact": {"type": "string"}, "likelihood": {"enum": ["Low", "Medium", "High"]}
+      }
+    }
+  }
+}

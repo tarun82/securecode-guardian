@@ -1,0 +1,36 @@
+{
+ "name": "MITRE ATLAS",
+ "release": "2026.09",
+ "upstream": "https://github.com/mitre-atlas/atlas-data",
+ "upstream_commit": "3259f388d19cbcca11bacf12a0ef97f4198f711b",
+ "via": "CoSAI vendored copy @ 622605a13faf",
+ "files": {
+  "ATLAS-2026.09.yaml": "935efa93e28294432d3e2f537eb94991ef8d1f8c58341cd360ea3321ddb66688"
+ },
+ "licence": "Apache-2.0, Copyright 2021-2026 MITRE",
+ "verified": "2026-11-28",
+ "subset": "Only techniques referenced by policy/compliance_map.json ai_by_checklist.",
+ "techniques": {
+  "AML.T0010.001": "AI Supply Chain Compromise: AI Software",
+  "AML.T0010.003": "AI Supply Chain Compromise: Model",
+  "AML.T0011.000": "User Execution: Unsafe AI Artifacts",
+  "AML.T0029": "Denial of AI Service",
+  "AML.T0034": "Cost Harvesting",
+  "AML.T0036": "Data from Information Repositories",
+  "AML.T0051": "LLM Prompt Injection",
+  "AML.T0051.001": "LLM Prompt Injection: Indirect",
+  "AML.T0053": "AI Agent Tool Invocation",
+  "AML.T0056": "Extract LLM System Prompt",
+  "AML.T0057": "LLM Data Leakage",
+  "AML.T0068": "LLM Prompt Obfuscation",
+  "AML.T0070": "RAG Poisoning",
+  "AML.T0080": "AI Agent Context Poisoning",
+  "AML.T0081": "Modify AI Agent Configuration",
+  "AML.T0083": "Credentials from AI Agent Configuration",
+  "AML.T0098": "AI Agent Tool Credential Harvesting",
+  "AML.T0101": "Data Destruction via AI Agent Tool Invocation",
+  "AML.T0105": "Escape to Host",
+  "AML.T0109": "AI Supply Chain Rug Pull",
+  "AML.T0110": "AI Agent Tool Poisoning"
+ }
+}

@@ -1,0 +1,16 @@
+# AI instruction and guardrail files: changes need security owner review (checklist B7).
+# Replace @your-org/security-champions with your team.
+/.securecode/                      @your-org/security-champions
+/AGENTS.md                         @your-org/security-champions
+/CLAUDE.md                         @your-org/security-champions
+/GEMINI.md                         @your-org/security-champions
+/.cursor/                          @your-org/security-champions
+/.claude/                          @your-org/security-champions
+/.agent/                           @your-org/security-champions
+/.windsurf/                        @your-org/security-champions
+/.github/copilot-instructions.md   @your-org/security-champions
+/.github/prompts/                  @your-org/security-champions
+/.github/skills/                   @your-org/security-champions
+/.github/workflows/                @your-org/security-champions
+/.mcp.json                         @your-org/security-champions
+/.vscode/mcp.json                  @your-org/security-champions

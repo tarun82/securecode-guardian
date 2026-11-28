@@ -1,0 +1,136 @@
+{
+  "pack": "infra",
+  "version": "1.0.0",
+  "description": "Container, Kubernetes, IaC (Terraform/Bicep/ARM/CloudFormation) and CI/CD workflow checks.",
+  "rules": [
+    {
+      "id": "SCG-CTR-001", "title": "Unpinned container base image", "category": "Container Security", "severity": "medium",
+      "languages": ["dockerfile"], "confidence": 0.85,
+      "pattern": "(?im)^\\s*FROM\\s+(?:--platform=\\S+\\s+)?(?!scratch\\b)(?:[^\\s:@]+|[^\\s@]+:latest)(?:\\s+AS\\s+\\S+)?\\s*$",
+      "cwe": "CWE-1357", "owasp": "A06:2021-Vulnerable and Outdated Components", "checklist": ["B4"],
+      "message": "Image tag is missing or 'latest', so builds silently pull different (possibly compromised) images.",
+      "fix": {"summary": "Pin to a version and digest from your internal registry.", "secure_code": {"dockerfile": "FROM registry.internal.example/python:3.12.4-slim@sha256:<digest>"}}
+    },
+    {
+      "id": "SCG-CTR-002", "title": "Container runs as root (no USER directive)", "category": "Container Security", "severity": "medium",
+      "type": "absent", "languages": ["dockerfile"], "confidence": 0.8,
+      "file_requires": "(?im)^\\s*FROM\\s+",
+      "pattern": "(?im)^\\s*USER\\s+(?!root\\b|0\\b)\\S+",
+      "cwe": "CWE-250", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Without a non-root USER, a compromise of the process is root inside the container (easier breakout).",
+      "fix": {"summary": "Create and switch to an unprivileged user.", "secure_code": {"dockerfile": "RUN useradd --uid 10001 --create-home app\nUSER 10001"}}
+    },
+    {
+      "id": "SCG-CTR-003", "title": "Explicit USER root", "category": "Container Security", "severity": "high",
+      "languages": ["dockerfile"], "confidence": 0.8,
+      "pattern": "(?im)^\\s*USER\\s+(?:root|0)\\s*$",
+      "cwe": "CWE-250", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Container explicitly runs as root.",
+      "fix": {"summary": "Switch to a non-root UID after privileged build steps."}
+    },
+    {
+      "id": "SCG-CTR-004", "title": "Remote script piped to shell", "category": "Dependency Security", "severity": "high",
+      "languages": ["dockerfile", "shell", "yaml", "powershell", "markdown"], "confidence": 0.85, "include_comments": true,
+      "pattern": "(?i)(?:curl|wget)\\b[^\\n|]*\\|\\s*(?:sudo\\s+)?(?:ba|z)?sh\\b|iwr\\b[^\\n|]*\\|\\s*iex\\b|Invoke-WebRequest[^\\n|]*\\|\\s*Invoke-Expression",
+      "cwe": "CWE-494", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B4"],
+      "message": "Executing an unverified remote script gives whoever controls that URL code execution in your build or workstation.",
+      "fix": {"summary": "Download a pinned artifact, verify its checksum/signature, then execute; prefer the internal package mirror."}
+    },
+    {
+      "id": "SCG-CTR-005", "title": "Secret baked into image via ENV/ARG", "category": "Secrets", "severity": "high",
+      "languages": ["dockerfile"], "confidence": 0.8,
+      "pattern": "(?im)^\\s*(?:ENV|ARG)\\s+\\w*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)\\w*(?:\\s*=\\s*|\\s+)(?!\\$)\\S+",
+      "cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures", "checklist": ["C1"],
+      "message": "ENV/ARG values persist in image layers and history (docker history).",
+      "fix": {"summary": "Use BuildKit secrets (RUN --mount=type=secret) at build time and runtime secret injection (Key Vault CSI / env from secret)."}
+    },
+    {
+      "id": "SCG-CTR-006", "title": "Privileged container / privilege escalation allowed", "category": "Container Security", "severity": "high",
+      "languages": ["yaml", "shell", "json"], "confidence": 0.85,
+      "pattern": "(?:\\bprivileged\\s*:\\s*true|allowPrivilegeEscalation\\s*:\\s*true|\\brunAsUser\\s*:\\s*0\\b|\\brunAsNonRoot\\s*:\\s*false|\\bhost(?:Network|PID|IPC)\\s*:\\s*true|docker\\s+run\\b[^\\n]*--privileged|/var/run/docker\\.sock|^\\s*-\\s*(?:SYS_ADMIN|ALL)\\s*$)",
+      "cwe": "CWE-250", "owasp": "A05:2021-Security Misconfiguration", "checklist": ["E6"],
+      "message": "Privileged settings remove container isolation and allow host takeover.",
+      "fix": {"summary": "Set privileged:false, allowPrivilegeEscalation:false, runAsNonRoot:true, readOnlyRootFilesystem:true, drop ALL capabilities."}
+    },
+    {
+      "id": "SCG-CTR-007", "title": "Kubernetes/compose image uses ':latest'", "category": "Container Security", "severity": "low",
+      "languages": ["yaml"], "confidence": 0.8,
+      "pattern": "^\\s*-?\\s*image\\s*:\\s*['\"]?[^\\s'\"@]+:latest['\"]?\\s*$",
+      "cwe": "CWE-1357", "owasp": "A06:2021-Vulnerable and Outdated Components",
+      "message": "Mutable tags break reproducibility and rollback.",
+      "fix": {"summary": "Pin image versions (ideally digests)."}
+    },
+    {
+      "id": "SCG-CLD-001", "title": "Network rule open to the internet (0.0.0.0/0)", "category": "Cloud Configuration", "severity": "high",
+      "languages": ["iac"], "confidence": 0.75,
+      "pattern": "(?:['\"]0\\.0\\.0\\.0/0['\"]|['\"]::/0['\"]|source_address_prefix\\s*=\\s*['\"](?:\\*|Internet)['\"]|sourceAddressPrefix['\"]?\\s*:\\s*['\"](?:\\*|Internet|0\\.0\\.0\\.0/0)['\"])",
+      "cwe": "CWE-284", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Inbound access from any IP exposes the service to internet scanning and brute force.",
+      "fix": {"summary": "Restrict to corporate/VNet ranges or private endpoints."}
+    },
+    {
+      "id": "SCG-CLD-002", "title": "Publicly accessible storage / data service", "category": "Cloud Configuration", "severity": "high",
+      "languages": ["iac"], "confidence": 0.8,
+      "pattern": "(?:acl\\s*=\\s*['\"]public-read(?:-write)?['\"]|block_public_(?:acls|policy)\\s*=\\s*false|allow_nested_items_to_be_public\\s*=\\s*true|allowBlobPublicAccess['\"]?\\s*:\\s*true|public_network_access_enabled\\s*=\\s*true|publicNetworkAccess['\"]?\\s*:\\s*['\"]Enabled['\"]|PublicAccessBlockConfiguration[^\\n]*false)",
+      "cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control",
+      "message": "Data stores reachable publicly are the top cause of cloud data breaches.",
+      "fix": {"summary": "Disable public access; use private endpoints and Entra/IAM RBAC."}
+    },
+    {
+      "id": "SCG-CLD-003", "title": "Wildcard IAM permissions", "category": "Cloud Configuration", "severity": "high",
+      "languages": ["iac"], "confidence": 0.8,
+      "pattern": "(?:['\"]Action['\"]\\s*:\\s*(?:['\"]\\*['\"]|\\[\\s*['\"]\\*['\"]\\s*\\])|\\bactions\\s*=\\s*\\[\\s*['\"]\\*['\"]\\s*\\]|['\"]actions['\"]\\s*:\\s*\\[\\s*['\"]\\*['\"]|roleDefinitionName['\"]?\\s*[:=]\\s*['\"]Owner['\"])",
+      "cwe": "CWE-269", "owasp": "A01:2021-Broken Access Control", "checklist": ["E3"],
+      "message": "Admin-equivalent permissions violate least privilege; a leaked agent identity becomes a full account compromise.",
+      "fix": {"summary": "Grant only the specific actions/resources the workload needs; one identity per agent/service."}
+    },
+    {
+      "id": "SCG-CLD-004", "title": "HTTPS-only disabled on cloud resource", "category": "Cloud Configuration", "severity": "medium",
+      "languages": ["iac"], "confidence": 0.85,
+      "pattern": "(?:https_only\\s*=\\s*false|enable_https_traffic_only\\s*=\\s*false|https_traffic_only_enabled\\s*=\\s*false|supportsHttpsTrafficOnly['\"]?\\s*:\\s*false|httpsOnly['\"]?\\s*:\\s*false)",
+      "cwe": "CWE-319", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Resource accepts plaintext HTTP.",
+      "fix": {"summary": "Enable HTTPS-only and minimum TLS 1.2."}
+    },
+    {
+      "id": "SCG-CLD-005", "title": "Encryption at rest disabled", "category": "Cloud Configuration", "severity": "medium",
+      "languages": ["iac"], "confidence": 0.8,
+      "pattern": "(?:\\b(?:storage_)?encrypted\\s*=\\s*false|enable_encryption\\s*=\\s*false|encryption_enabled\\s*=\\s*false|['\"]encrypted['\"]\\s*:\\s*false)",
+      "cwe": "CWE-311", "owasp": "A02:2021-Cryptographic Failures",
+      "message": "Data at rest is stored unencrypted.",
+      "fix": {"summary": "Enable encryption (platform or customer-managed keys)."}
+    },
+    {
+      "id": "SCG-CI-001", "title": "GitHub workflow uses pull_request_target", "category": "Dependency Security", "severity": "high",
+      "languages": ["yaml"], "paths": [".github/workflows/*"], "confidence": 0.7, "classification": "POSSIBLE",
+      "pattern": "^\\s*pull_request_target\\s*:",
+      "cwe": "CWE-829", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B7"],
+      "message": "pull_request_target runs with repo secrets in the context of untrusted fork code ('pwn request').",
+      "fix": {"summary": "Use pull_request; if pull_request_target is required, never check out or execute PR head code."}
+    },
+    {
+      "id": "SCG-CI-002", "title": "Workflow script injection from event data", "category": "Input Validation", "severity": "high",
+      "languages": ["yaml"], "paths": [".github/workflows/*"], "confidence": 0.85,
+      "pattern": "\\$\\{\\{\\s*github\\.(?:event\\.(?:issue|pull_request|comment|review|review_comment|head_commit|discussion|pages)\\.[\\w.]*(?:title|body|message|name|ref|label|email)|head_ref)\\s*\\}\\}",
+      "cwe": "CWE-94", "owasp": "A03:2021-Injection",
+      "message": "Attacker-controlled event text is interpolated into a shell step.",
+      "fix": {"summary": "Pass the value via env: and reference it as \"$VAR\" in the script."}
+    },
+    {
+      "id": "SCG-CI-003", "title": "Third-party action not pinned to commit SHA", "category": "Dependency Security", "severity": "low",
+      "languages": ["yaml"], "paths": [".github/workflows/*", "action.yml", "action.yaml"], "confidence": 0.9,
+      "pattern": "^\\s*-?\\s*uses\\s*:\\s*(?!actions/|github/|\\./|docker://)[\\w.\\-]+/[\\w.\\-/]+@(?![0-9a-f]{40}\\b)\\S+",
+      "cwe": "CWE-829", "owasp": "A08:2021-Software and Data Integrity Failures", "checklist": ["B4"],
+      "message": "Tags can be moved by the action owner (tj-actions/changed-files incident).",
+      "fix": {"summary": "Pin to a full commit SHA with a version comment."}
+    },
+    {
+      "id": "SCG-CI-004", "title": "Over-privileged workflow token / secret echoed", "category": "Secrets", "severity": "medium",
+      "languages": ["yaml"], "paths": [".github/workflows/*", "azure-pipelines*.yml", ".gitlab-ci.yml"], "confidence": 0.8,
+      "pattern": "(?:^\\s*permissions\\s*:\\s*write-all\\b|echo\\s+[^\\n]*\\$\\{\\{\\s*secrets\\.)",
+      "cwe": "CWE-250", "owasp": "A05:2021-Security Misconfiguration",
+      "message": "Broad GITHUB_TOKEN permissions or printing secrets increases blast radius of a compromised step.",
+      "fix": {"summary": "Declare least-privilege permissions per job; never echo secrets."}
+    }
+  ]
+}

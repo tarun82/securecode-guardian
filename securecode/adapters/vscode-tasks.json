@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "SecureCode: scan changes",
+      "type": "shell",
+      "command": "python .securecode/scg.py scan --changed",
+      "windows": { "command": "py -3 .securecode/scg.py scan --changed" },
+      "problemMatcher": {
+        "owner": "securecode",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "severity": "warning",
+        "pattern": {
+          "regexp": "^\\s+(BLOCK|REVIEW|WARN)\\s+(\\w+)\\s+(SCG-[0-9A-F]+)\\s+(.+?):(\\d+)\\s+(.*)$",
+          "code": 3, "file": 4, "line": 5, "message": 6
+        }
+      },
+      "group": "test"
+    },
+    {
+      "label": "SecureCode: full repository audit",
+      "type": "shell",
+      "command": "python .securecode/scg.py scan --all",
+      "windows": { "command": "py -3 .securecode/scg.py scan --all" },
+      "problemMatcher": []
+    },
+    {
+      "label": "SecureCode: doctor",
+      "type": "shell",
+      "command": "python .securecode/scg.py doctor",
+      "windows": { "command": "py -3 .securecode/scg.py doctor" },
+      "problemMatcher": []
+    }
+  ]
+}

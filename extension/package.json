@@ -1,0 +1,87 @@
+{
+  "name": "securecode-guardian",
+  "displayName": "SecureCode Guardian",
+  "description": "Pre-commit security gate for AI-written code: install and update the project kit, enable the commit check, and see findings in the Problems panel.",
+  "version": "0.0.0",
+  "publisher": "pqe-security",
+  "private": true,
+  "license": "SEE LICENSE IN README.md",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "security",
+    "pre-commit",
+    "secrets",
+    "mcp",
+    "ai"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Runs the project's .securecode/scg.py, so it needs a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "securecode.scanMenu", "title": "Scan…", "category": "SecureCode" },
+      { "command": "securecode.scanChanges", "title": "Scan Changed Files", "category": "SecureCode" },
+      { "command": "securecode.scanAll", "title": "Scan Whole Project", "category": "SecureCode" },
+      { "command": "securecode.scanSecrets", "title": "Scan Secrets & Credentials Only", "category": "SecureCode" },
+      { "command": "securecode.scanApis", "title": "Scan APIs & Web Security", "category": "SecureCode" },
+      { "command": "securecode.scanAuth", "title": "Scan Auth Only", "category": "SecureCode" },
+      { "command": "securecode.scanDeps", "title": "Scan Dependencies & Licences", "category": "SecureCode" },
+      { "command": "securecode.scanMcp", "title": "Scan MCP / Agent Tools", "category": "SecureCode" },
+      { "command": "securecode.checkExtensions", "title": "Check Installed Extensions", "category": "SecureCode" },
+      { "command": "securecode.setScope", "title": "Set Where This Code Will Be Used", "category": "SecureCode" },
+      { "command": "securecode.openReport", "title": "Open Report", "category": "SecureCode" },
+      { "command": "securecode.installProject", "title": "Install into This Project", "category": "SecureCode" },
+      { "command": "securecode.updateProject", "title": "Update This Project", "category": "SecureCode" },
+      { "command": "securecode.enableCommitCheck", "title": "Enable Commit Check in This Clone", "category": "SecureCode" },
+      { "command": "securecode.checkForUpdates", "title": "Check for Extension Updates", "category": "SecureCode" },
+      { "command": "securecode.setToken", "title": "Set Release Repository Token", "category": "SecureCode" }
+    ],
+    "configuration": {
+      "title": "SecureCode Guardian",
+      "properties": {
+        "securecodeGuardian.updateRepo": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Release repository used for extension updates, e.g. `https://github.example.com/org/securecode-guardian`. Empty: the address built into the extension."
+        },
+        "securecodeGuardian.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check the release repository for a newer extension once a day. Turn off if your IDE installs updates from a marketplace."
+        },
+        "securecodeGuardian.promptProjectUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Offer to update a project whose SecureCode Guardian kit is older than the one in this extension."
+        },
+        "securecodeGuardian.promptCommitCheck": {
+          "type": "boolean",
+          "default": true,
+          "description": "Offer to enable the commit check when a project has SecureCode Guardian but this clone has no git hook."
+        },
+        "securecodeGuardian.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python 3.8+ to use. Empty: py -3, python or python3 from PATH."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+// SecureCode Guardian - Jenkins declarative pipeline (or copy the stage into your Jenkinsfile).
+// SARIF is shown by the Warnings Next Generation plugin when installed.
+pipeline {
+  agent any
+  stages {
+    stage('SecureCode Guardian') {
+      steps {
+        script {
+          def cmd = 'python3 .securecode/scg.py scan --all --ci --online'
+          if (isUnix()) { sh cmd } else { bat cmd.replace('python3', 'py -3') }
+        }
+      }
+      post {
+        always {
+          archiveArtifacts artifacts: '.securecode/out/scg-report.*', allowEmptyArchive: true
+          script {
+            try { recordIssues(tools: [sarif(pattern: '.securecode/out/scg-report.sarif', id: 'securecode', name: 'SecureCode Guardian')]) }
+            catch (err) { echo 'Warnings NG plugin not installed; SARIF archived only.' }
+          }
+        }
+      }
+    }
+  }
+}
