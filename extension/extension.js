@@ -164,22 +164,49 @@ async function setScope(folder) {
 async function ensureScope(folder) {
   const cfg = lib.readJson(path.join(projectKit(folder), 'config.json')) || {};
   if (cfg.consumption_scope && cfg.consumption_scope !== 'auto') return true;
-  const pick = await vscode.window.showInformationMessage(
-    'Where will this code be used? This sets how strict the checks are.', 'Choose…', 'Not now');
-  if (pick === 'Choose…') return setScope(folder);
-  return true;
+  // Mandatory: do not scan until the user picks a scope in this IDE session.
+  return setScope(folder);
+}
+
+function kitIsStale(folder) {
+  const dest = projectKit(folder);
+  const pv = lib.readKitVersion(dest);
+  const bv = bundledVersion();
+  if (pv && lib.compareVersions(bv, pv) > 0) return true;
+  // Same version can still be an old copy (e.g. overwritten 1.0.0 release); detect missing modules.
+  return !fs.existsSync(path.join(dest, 'engine', 'report_html.py'))
+    || !fs.existsSync(path.join(dest, 'engine', 'questions.py'));
+}
+
+async function ensureFreshKit(folder) {
+  if (!kitIsStale(folder)) return true;
+  const bv = bundledVersion();
+  const pick = await vscode.window.showWarningMessage(
+    `This project's SecureCode kit is out of date (extension has ${bv}). Update the project before scanning.`,
+    'Update project');
+  if (pick !== 'Update project') return false;
+  return updateProject();
 }
 
 async function scanMenu() {
+  const folder = needFolder();
+  if (!folder) return;
+  if (!hasKit(folder)) {
+    const pick = await vscode.window.showInformationMessage('SecureCode Guardian is not installed in this project.', 'Install');
+    if (pick === 'Install' && await installProject()) return scanMenu();
+    return;
+  }
+  if (!(await ensureFreshKit(folder))) return;
   const pick = await vscode.window.showQuickPick(
     SCAN_OPTIONS.map(o => ({ label: o.label, detail: o.detail, args: o.args, id: o.id })),
-    { title: 'SecureCode Guardian — what do you want to check?', placeHolder: 'Choose a scan', ignoreFocusOut: true });
+    { title: 'What do you want to check?', placeHolder: 'Choose one — scan starts after this and the scope question', ignoreFocusOut: true });
   if (!pick) return;
-  if (pick.id === 'extensions') return checkExtensions();
-  return scan(pick.args);
+  if (!(await ensureScope(folder))) return;
+  if (pick.id === 'extensions') return checkExtensions(true);
+  return scan(pick.args, true);
 }
 
-async function scan(args) {
+async function scan(args, primed) {
   const folder = needFolder();
   if (!folder) return;
   if (!hasKit(folder)) {
@@ -187,7 +214,10 @@ async function scan(args) {
     if (pick === 'Install' && await installProject()) return scan(args);
     return;
   }
-  await ensureScope(folder);
+  if (!primed) {
+    if (!(await ensureFreshKit(folder))) return;
+    if (!(await ensureScope(folder))) return;
+  }
   const argv = Array.isArray(args) ? args : ['scan', args];
   const title = argv.includes('--all') ? 'Scanning the whole project...'
     : argv.includes('--only') ? `Scanning (${argv.slice(argv.indexOf('--only') + 1).join(', ')})...`
@@ -204,11 +234,6 @@ async function scan(args) {
     vscode.window.showErrorMessage('The scan did not produce a report. See the output panel.');
     return;
   }
-  if ((report.context || {}).needs_confirmation && (report.context.needs_confirmation || []).includes('consumption_scope')) {
-    const again = await vscode.window.showWarningMessage(
-      'Consumption scope is still auto-detected. Choose where this code will be used for accurate results.', 'Choose…');
-    if (again === 'Choose…' && await setScope(folder)) return scan(argv);
-  }
   showDiagnostics(folder, report);
   const d = report.decision;
   const text = {
@@ -224,13 +249,17 @@ async function scan(args) {
   if (r.code !== 0) log(`scan exit code ${r.code}`);
 }
 
-async function checkExtensions() {
+async function checkExtensions(primed) {
   const folder = needFolder();
   if (!folder) return;
   if (!hasKit(folder)) {
     const pick = await vscode.window.showInformationMessage('SecureCode Guardian is not installed in this project.', 'Install');
     if (pick === 'Install' && await installProject()) return checkExtensions();
     return;
+  }
+  if (!primed) {
+    if (!(await ensureFreshKit(folder))) return;
+    if (!(await ensureScope(folder))) return;
   }
   const online = await vscode.window.showQuickPick(
     [{ label: 'Offline (local code only)', value: false },
@@ -385,9 +414,9 @@ function refreshStatus() {
   const folder = projectFolder();
   const pv = folder && hasKit(folder) ? lib.readKitVersion(projectKit(folder)) : null;
   const bv = bundledVersion();
-  const behind = pv && lib.compareVersions(bv, pv) > 0;
+  const behind = folder && hasKit(folder) && kitIsStale(folder);
   status.text = behind ? '$(shield) SecureCode $(arrow-up)' : '$(shield) SecureCode';
-  status.tooltip = pv ? `Project: ${pv}${behind ? ` (update to ${bv} available)` : ''}. Click to scan changed files.`
+  status.tooltip = pv ? `Project: ${pv}${behind ? ` (update to ${bv} available)` : ''}. Click to choose a scan.`
     : 'SecureCode Guardian is not installed in this project. Click to install.';
   status.command = pv ? 'securecode.scanMenu' : 'securecode.installProject';
   status.show();
@@ -399,9 +428,9 @@ async function projectChecks() {
   if (!folder || !hasKit(folder)) return;
   const pv = lib.readKitVersion(projectKit(folder));
   const bv = bundledVersion();
-  if (cfg().get('promptProjectUpdate') && pv && lib.compareVersions(bv, pv) > 0 && ctx.workspaceState.get('dismissedProjectUpdate') !== bv) {
+  if (cfg().get('promptProjectUpdate') && kitIsStale(folder) && ctx.workspaceState.get('dismissedProjectUpdate') !== bv) {
     const pick = await vscode.window.showInformationMessage(
-      `This project uses SecureCode Guardian ${pv}; ${bv} is available.`, 'Update project', 'Not now');
+      `This project's SecureCode kit needs updating (extension ${bv}, project ${pv || '?'}).`, 'Update project', 'Not now');
     if (pick === 'Update project') await updateProject();
     if (pick === 'Not now') await ctx.workspaceState.update('dismissedProjectUpdate', bv);
   }

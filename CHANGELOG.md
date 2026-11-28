@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+- Scans wait for in-chat AskQuestion pickers: what to check, then where the code will be used (same chat).
+- VSIX **Scan…** requires focus + scope QuickPicks before running; prompts to update a stale project kit.
+- Detects outdated project kits even when the version string matched an overwritten release.
+
 ## 1.0.0
 - Deterministic pre-commit scan: 97 rules plus secret, dependency, MCP, AI-agent and publishing analyzers.
 - Dependency analysis for npm, PyPI, NuGet, Maven, Gradle, Cargo and Go modules: pinning, lockfiles, known malware,

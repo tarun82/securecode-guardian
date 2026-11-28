@@ -1,4 +1,4 @@
-# SecureCode Guardian 1.0.0
+# SecureCode Guardian 1.0.1
 
 Pre-commit security gate for AI-written code (scripts, skills, agents, MCP servers and apps).
 
@@ -6,8 +6,8 @@ Pre-commit security gate for AI-written code (scripts, skills, agents, MCP serve
 
 | File | Use when |
 |---|---|
-| `securecode-guardian-v1.0.0.vsix` | You use **VS Code, Cursor, Windsurf or Antigravity** |
-| `securecode-guardian-v1.0.0.zip` | You prefer the terminal, CI, or another editor |
+| `securecode-guardian-v1.0.1.vsix` | You use **VS Code, Cursor, Windsurf or Antigravity** |
+| `securecode-guardian-v1.0.1.zip` | You prefer the terminal, CI, or another editor |
 
 Full documentation lives in the repository README after install, and in the cloned/zipped kit.
 
@@ -15,20 +15,23 @@ Full documentation lives in the repository README after install, and in the clon
 
 ## Option A — VSIX (recommended for VS Code / Cursor)
 
-1. Download `securecode-guardian-v1.0.0.vsix` from this release.
+1. Download `securecode-guardian-v1.0.1.vsix` from this release.
 2. In the IDE: **Extensions** → `...` → **Install from VSIX…** → pick the file.
 3. Open your project folder.
 4. Command Palette → **SecureCode: Install into This Project**.
 5. Commit `.securecode/` and the IDE files so your team shares the same version.
 
-Useful commands: **SecureCode: Scan…** (pick secrets, APIs, extensions, …), **Scan Changed Files**,
-**Check Installed Extensions**, **Open Report**, **Update This Project**.
+Useful commands: **SecureCode: Scan…** (asks what to check, then where the code will be used, then scans),
+**Update This Project**, **Open Report**.
 
-In AI chat you can also type `/security-review` (or “check secrets only”, “are my extensions safe?”).
+After installing a newer VSIX, run **SecureCode: Update This Project** so `.securecode/` and the chat skill
+pick up the new HTML report and in-chat pickers. Re-run a scan to regenerate `scg-report.html`.
+
+In AI chat type `/security-review` — the agent must AskQuestion for focus and scope **before** scanning.
 
 ## Option B — Zip (terminal / any editor)
 
-1. Download `securecode-guardian-v1.0.0.zip` and unzip it (for example `C:\tools\securecode-guardian`).
+1. Download `securecode-guardian-v1.0.1.zip` and unzip it (for example `C:\tools\securecode-guardian`).
 2. Install into your project:
 
 ```powershell
