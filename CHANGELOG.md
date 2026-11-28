@@ -1,10 +1,5 @@
 # Changelog
 
-## 1.0.1
-- Scans wait for in-chat AskQuestion pickers: what to check, then where the code will be used (same chat).
-- VSIX **Scan…** requires focus + scope QuickPicks before running; prompts to update a stale project kit.
-- Detects outdated project kits even when the version string matched an overwritten release.
-
 ## 1.0.0
 - Deterministic pre-commit scan: 97 rules plus secret, dependency, MCP, AI-agent and publishing analyzers.
 - Dependency analysis for npm, PyPI, NuGet, Maven, Gradle, Cargo and Go modules: pinning, lockfiles, known malware,
@@ -19,6 +14,10 @@
 - PDF report (`scan --pdf`) and a trend dashboard built from the audit log (`scg.py dashboard`).
 - Consumption scope, usage, distribution, exposure and data classification; security tiers T1 to T5 with
   tier-based check selection (critical findings always reported).
+- HTML / Markdown reports show **in scope vs out of scope** check groups and guardrails for the chosen use case
+  (Internal Prototype, Internal Store, Limited Partner, Customer, Open Source) and any targeted scan focus.
+- Scans wait for in-chat AskQuestion pickers: what to check, then where the code will be used (same chat).
+- VSIX **Scan…** requires focus + scope QuickPicks before running; prompts to update a stale project kit.
 - Eight-agent skill for guided AI review, with evidence verification before AI findings can count.
 - Reports: HTML, Markdown, JSON, SARIF; hash-chained audit log; per-finding and per-domain risk scores.
 - Default IDE adapters: Cursor, VS Code (Copilot), Antigravity, Claude Code, Codex. Opt-in: Windsurf,
@@ -38,9 +37,4 @@
 - Team rules and policy live in `.securecode/local/`, merged over the kit and never touched by updates. A kit
   manifest stops re-installs from silently overwriting edited kit files (`--force` backs them up first).
 - Optional VS Code extension (VSIX) for VS Code, Cursor, Windsurf and Antigravity: installs and updates the kit in
-  a project, enables the commit check after cloning, runs scans with results in the Problems panel, and updates
-  itself from the release repository.
-- In-chat `single_select` pickers for consumption scope and scan focus (same conversation; never another chat).
-- Targeted scans from chat or the VSIX (**Scan…**: secrets, APIs, auth, deps, MCP, extensions, full audit).
-- Redesigned HTML report (`.securecode/out/scg-report.html`).
-- Release page notes (`RELEASE_NOTES.md`) so zip/VSIX downloads are self-explanatory without opening the Code tab.
+  the open project, runs scans, opens the HTML report, and can self-update from the release repository.

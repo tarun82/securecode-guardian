@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from html import escape as e
-from typing import List
+from typing import List, Tuple
 
 from . import TOOL_NAME, VERSION
+from .questions import SCOPE_QUESTION
 
 CSS = """
 :root{
@@ -78,6 +79,19 @@ summary::-webkit-details-marker{display:none}
 .toc a{display:inline-block;margin:0 10px 8px 0;padding:6px 10px;border-radius:999px;border:1px solid var(--line);
   background:rgba(255,255,255,.03);color:var(--muted);font-size:12px}
 .toc a:hover{color:var(--text);border-color:var(--accent)}
+.scope-banner{margin:0 0 14px;padding:16px 18px;border-radius:var(--radius);border:1px solid rgba(45,212,191,.28);
+  background:linear-gradient(135deg,rgba(45,212,191,.12),rgba(56,189,248,.06))}
+.scope-banner h3{margin:0 0 6px;font-size:15px}
+.scope-banner p{margin:0;color:var(--muted);font-size:13px}
+.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.scope-col h3{margin:0;padding:12px 14px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;
+  border-bottom:1px solid var(--line)}
+.scope-col.in h3{color:var(--pass);background:rgba(52,211,153,.08)}
+.scope-col.out h3{color:var(--faint);background:rgba(100,116,139,.1)}
+.scope-col .empty{padding:14px;color:var(--muted);font-size:13px}
+.tag-in{background:rgba(52,211,153,.18);color:#86efac}
+.tag-out{background:rgba(100,116,139,.25);color:#cbd5e1}
+@media (max-width:860px){.scope-grid{grid-template-columns:1fr}}
 @media print{
   body{background:#fff;color:#111}
   .hero,.card,.panel,details.finding{box-shadow:none;background:#fff;color:#111;border-color:#ddd}
@@ -98,6 +112,85 @@ def _badge(cls: str, text: str = None) -> str:
 def _outcome_color(outcome: str) -> str:
     return {"BLOCK_COMMIT": "var(--block)", "SECURITY_REVIEW_REQUIRED": "var(--review)",
             "PASS_WITH_WARNINGS": "var(--warn)", "PASS": "var(--pass)"}.get(outcome, "var(--info)")
+
+
+def _scope_label(scope: str) -> Tuple[str, str]:
+    for o in SCOPE_QUESTION["options"]:
+        if o["id"] == scope:
+            return o["label"], o["description"]
+    return scope or "unknown", ""
+
+
+def _check_rows(plan: list, only: list, tier: int) -> Tuple[list, list]:
+    """Split check groups into applied vs not applied for this scan / use-case tier."""
+    only_set = set(only or [])
+    inn, out = [], []
+    for g in plan:
+        if only_set:
+            applied = g["id"] in only_set
+            why = "selected for this targeted scan" if applied else "not in this targeted scan (still available in a full scan)"
+        else:
+            applied = bool(g.get("enabled"))
+            why = (f"required at security tier T{g['tier']} (this project is T{tier})"
+                   if applied else f"starts at T{g['tier']}; not required for this use-case tier (T{tier})")
+        row = (g.get("title") or g["id"], f"T{g['tier']}", why)
+        (inn if applied else out).append(row)
+    return inn, out
+
+
+def _control_rows(coverage: list) -> Tuple[list, list]:
+    """Split guardrail checklist: gated at this consumption scope vs skipped / N/A."""
+    inn, out = [], []
+    for c in coverage or []:
+        rule = (c.get("scope_rule") or "").strip()
+        status = c.get("status") or ""
+        if status == "not-applicable":
+            out.append((c["id"], c["title"], rule or "—", "not applicable to this project's artifact types"))
+        elif rule.lower().startswith("skip"):
+            out.append((c["id"], c["title"], rule or "Skip",
+                        "Skip at this consumption scope — not gated for the chosen use case"))
+        else:
+            inn.append((c["id"], c["title"], rule or "—", status.replace("-", " ")))
+    return inn, out
+
+
+def _scope_tables(H: List[str], plan: list, only: list, tier: int, coverage: list, scope_id: str, scope_src: str) -> None:
+    label, blurb = _scope_label(scope_id)
+    confirmed = "confirmed choice" if scope_src == "config" else "auto-detected (confirm if wrong)"
+    focus = (", ".join(only) if only else "full check set for this tier")
+    H.append("<section class='section' id='scope'><h2>In scope vs out of scope</h2>")
+    H.append("<div class='scope-banner'>")
+    H.append(f"<h3>Use case: {e(label)} <code>{e(scope_id)}</code> · {e(confirmed)}</h3>")
+    H.append(f"<p>{e(blurb)}. Security tier <b>T{tier}</b>. Scan focus: <code>{e(focus)}</code>. "
+             "Only <b>in scope</b> checks can block or warn for this choice; out-of-scope items are listed so you know what was intentionally not applied.</p></div>")
+
+    inn_g, out_g = _check_rows(plan, only, tier)
+    H.append("<div class='scope-grid'>")
+    for kind, rows, title in (("in", inn_g, "In scope — check groups applied"),
+                              ("out", out_g, "Out of scope — check groups not applied")):
+        H.append(f"<div class='panel scope-col {kind}'><h3>{e(title)}</h3>")
+        if not rows:
+            H.append("<div class='empty'>None</div></div>")
+            continue
+        H.append("<table><thead><tr><th>Group</th><th>Tier</th><th>Why</th></tr></thead><tbody>")
+        H += [f"<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td></tr>" for a, b, c in rows]
+        H.append("</tbody></table></div>")
+    H.append("</div>")
+
+    inn_c, out_c = _control_rows(coverage)
+    H.append("<div class='scope-grid' style='margin-top:12px'>")
+    for kind, rows, title in (("in", inn_c, "In scope — guardrails gated here"),
+                              ("out", out_c, "Out of scope — skipped / not applicable")):
+        H.append(f"<div class='panel scope-col {kind}'><h3>{e(title)}</h3>")
+        if not rows:
+            H.append("<div class='empty'>None</div></div>")
+            continue
+        H.append("<table><thead><tr><th>ID</th><th>Title</th><th>Rule</th><th>Why</th></tr></thead><tbody>")
+        tag = "tag-in" if kind == "in" else "tag-out"
+        H += [f"<tr><td><code>{e(a)}</code></td><td>{e(b)}</td>"
+              f"<td><span class='b {tag}'>{e(c)}</span></td><td>{e(d)}</td></tr>" for a, b, c, d in rows]
+        H.append("</tbody></table></div>")
+    H.append("</div></section>")
 
 
 def render(report: dict) -> str:
@@ -145,8 +238,8 @@ def render(report: dict) -> str:
             f"<div class='card'><div class='lbl'>{e(a)}</div><div class='val'>{e(b)}</div>"
             f"<div class='hint'>{e(c)}</div></div>" for a, b, c in cards) + "</div>",
         "<nav class='toc section' aria-label='Sections'>",
-        "<a href='#classification'>Classification</a><a href='#findings'>Findings</a>"
-        "<a href='#checklist'>Checklist</a>"
+        "<a href='#classification'>Classification</a><a href='#scope'>In / out of scope</a>"
+        "<a href='#findings'>Findings</a><a href='#checklist'>Checklist</a>"
         + ("<a href='#actions'>Required actions</a>" if d.get("required_actions") else "") + "</nav>",
     ]
 
@@ -156,12 +249,10 @@ def render(report: dict) -> str:
     H.append("</tbody></table></div></section>")
 
     plan = scan.get("check_plan") or []
-    if plan:
-        H.append("<section class='section'><h2>Checks for this tier</h2><div class='panel'>")
-        H.append("<table><thead><tr><th>Group</th><th>Tier</th><th>Status</th></tr></thead><tbody>")
-        H += [f"<tr><td>{e(g['title'])}</td><td>T{g['tier']}</td>"
-              f"<td>{'run' if g['enabled'] else 'not required'}</td></tr>" for g in plan]
-        H.append("</tbody></table></div></section>")
+    tier = int((ctx.get("risk_tier") or {}).get("tier") or scan.get("security_tier") or 0)
+    scope_src = (ctx.get("consumption_scope") or {}).get("source") or ""
+    _scope_tables(H, plan, scan.get("only") or [], tier, report.get("controls_coverage") or [],
+                  d.get("scope") or ctx.get("effective_scope") or "", scope_src)
 
     if d.get("required_actions"):
         H.append("<section class='section' id='actions'><h2>Required actions</h2><div class='panel' style='padding:8px 4px'>")
@@ -216,10 +307,18 @@ def render(report: dict) -> str:
         H.append("</div>")
     H.append("</section>")
 
-    cov = [c for c in report["controls_coverage"] if c["status"] != "not-applicable"]
-    H.append("<section class='section' id='checklist'><h2>Guardrail checklist</h2><div class='panel'>")
-    H.append("<table><thead><tr><th>Check</th><th>Title</th><th>Rule at scope</th><th>Status</th></tr></thead><tbody>")
-    H += [f"<tr><td>{e(c['id'])}</td><td>{e(c['title'])}</td><td>{e(c['scope_rule'])}</td><td>{e(c['status'])}</td></tr>" for c in cov]
+    inn_c, out_c = _control_rows(report.get("controls_coverage") or [])
+    H.append("<section class='section' id='checklist'><h2>Guardrail checklist</h2>")
+    H.append("<p class='sub' style='margin-top:0'>Same split as above, kept here for a flat audit trail. "
+             "Rule column is the policy cell for your chosen consumption scope.</p>")
+    H.append("<div class='panel' style='margin-bottom:12px'><table><thead><tr>"
+             "<th>Scope</th><th>Check</th><th>Title</th><th>Rule at scope</th><th>Status</th></tr></thead><tbody>")
+    for a, b, c, dwhy in inn_c:
+        H.append(f"<tr><td><span class='b tag-in'>In</span></td><td><code>{e(a)}</code></td>"
+                 f"<td>{e(b)}</td><td>{e(c)}</td><td>{e(dwhy)}</td></tr>")
+    for a, b, c, dwhy in out_c:
+        H.append(f"<tr><td><span class='b tag-out'>Out</span></td><td><code>{e(a)}</code></td>"
+                 f"<td>{e(b)}</td><td>{e(c)}</td><td>{e(dwhy)}</td></tr>")
     H.append("</tbody></table></div></section>")
     H.append(f"<p class='foot'>Generated by {e(TOOL_NAME)} {e(VERSION)}. Secrets are redacted. "
              f"For a PDF, run <code>scan --pdf</code>.</p></div></body></html>")

@@ -1,4 +1,4 @@
-# SecureCode Guardian 1.0.1
+# SecureCode Guardian 1.0.0
 
 Pre-commit security gate for AI-written code (scripts, skills, agents, MCP servers and apps).
 
@@ -6,8 +6,8 @@ Pre-commit security gate for AI-written code (scripts, skills, agents, MCP serve
 
 | File | Use when |
 |---|---|
-| `securecode-guardian-v1.0.1.vsix` | You use **VS Code, Cursor, Windsurf or Antigravity** |
-| `securecode-guardian-v1.0.1.zip` | You prefer the terminal, CI, or another editor |
+| `securecode-guardian-v1.0.0.vsix` | You use **VS Code, Cursor, Windsurf or Antigravity** |
+| `securecode-guardian-v1.0.0.zip` | You prefer the terminal, CI, or another editor |
 
 Full documentation lives in the repository README after install, and in the cloned/zipped kit.
 
@@ -15,7 +15,7 @@ Full documentation lives in the repository README after install, and in the clon
 
 ## Option A — VSIX (recommended for VS Code / Cursor)
 
-1. Download `securecode-guardian-v1.0.1.vsix` from this release.
+1. Download `securecode-guardian-v1.0.0.vsix` from this release.
 2. In the IDE: **Extensions** → `...` → **Install from VSIX…** → pick the file.
 3. Open your project folder.
 4. Command Palette → **SecureCode: Install into This Project**.
@@ -31,7 +31,7 @@ In AI chat type `/security-review` — the agent must AskQuestion for focus and 
 
 ## Option B — Zip (terminal / any editor)
 
-1. Download `securecode-guardian-v1.0.1.zip` and unzip it (for example `C:\tools\securecode-guardian`).
+1. Download `securecode-guardian-v1.0.0.zip` and unzip it (for example `C:\tools\securecode-guardian`).
 2. Install into your project:
 
 ```powershell

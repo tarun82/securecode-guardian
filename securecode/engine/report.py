@@ -118,11 +118,25 @@ def _classification_md(ctx: dict, scan: dict, rs: dict) -> List[str]:
          f"| Security tier (FR-200) | T{t['tier']} {t['label']} | {'; '.join(t['reasons'])} | {t['source']} |", ""]
     L += ["**Domain risk scores (FR-700):** " + " | ".join(f"{k.replace('_', ' ')} {v['score']}/100" for k, v in rs.get("domain_scores", {}).items()), ""]
     plan = scan.get("check_plan") or []
+    only = scan.get("only") or []
+    tier = int((ctx.get("risk_tier") or {}).get("tier") or scan.get("security_tier") or 0)
+    from .questions import SCOPE_QUESTION
+    scope_id = ctx.get("effective_scope") or ""
+    label = next((o["label"] for o in SCOPE_QUESTION["options"] if o["id"] == scope_id), scope_id)
+    src = (ctx.get("consumption_scope") or {}).get("source") or "auto"
+    L += [f"**Use case / consumption scope:** {label} (`{scope_id}`, {('confirmed' if src == 'config' else 'auto')}) · "
+          f"tier T{tier} · focus: {', '.join(only) if only else 'full check set'}", ""]
     if plan:
         skipped = scan.get("findings_skipped_by_tier") or {}
-        L += ["**Checks run for this tier (FR-201):** " + ", ".join(g["title"] for g in plan if g["enabled"]), "",
-              "**Not required at this tier:** " + (", ".join(f"{g['title']} (T{g['tier']})" for g in plan if not g["enabled"]) or "none")
-              + (f" - {sum(skipped.values())} lower-severity finding(s) omitted; critical findings are always reported." if skipped else ""), ""]
+        if only:
+            inn = [g for g in plan if g["id"] in only]
+            out = [g for g in plan if g["id"] not in only]
+        else:
+            inn = [g for g in plan if g["enabled"]]
+            out = [g for g in plan if not g["enabled"]]
+        L += ["**In scope — check groups applied:** " + (", ".join(g["title"] for g in inn) or "none"), "",
+              "**Out of scope — check groups not applied:** " + (", ".join(f"{g['title']} (T{g['tier']})" for g in out) or "none")
+              + (f" — {sum(skipped.values())} lower-severity finding(s) omitted; critical findings are always reported." if skipped else ""), ""]
     return L
 
 
@@ -167,10 +181,16 @@ def markdown(report: dict) -> str:
             if r.get("validation_steps"):
                 L += ["**Validate:** " + " / ".join(r["validation_steps"]), ""]
     cov = report["controls_coverage"]
-    L += ["## Guardrail checklist coverage", "", "| Check | Title | Rule at this scope | Status |", "|---|---|---|---|"]
+    L += ["## Guardrail checklist coverage", "",
+          "| Scope | Check | Title | Rule at this scope | Status / why |", "|---|---|---|---|---|"]
     for c in cov:
-        if c["status"] != "not-applicable":
-            L.append(f"| {c['id']} | {c['title']} | {c['scope_rule']} | {c['status']} |")
+        rule = (c.get("scope_rule") or "").strip()
+        if c["status"] == "not-applicable":
+            L.append(f"| Out | {c['id']} | {c['title']} | {rule or '—'} | not applicable to artifact types |")
+        elif rule.lower().startswith("skip"):
+            L.append(f"| Out | {c['id']} | {c['title']} | {rule or 'Skip'} | Skip at this consumption scope |")
+        else:
+            L.append(f"| In | {c['id']} | {c['title']} | {rule} | {c['status']} |")
     L += ["", f"_Generated {report['scan']['started']} by {TOOL_NAME} {VERSION}. Secrets are redacted; raw values are never stored._", ""]
     return "\n".join(L)
 
