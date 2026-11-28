@@ -261,8 +261,8 @@ async function scan(args, primed, opts = {}) {
     if (!(await ensureFreshKit(folder))) return;
     if (!(await ensureScope(folder))) return;
   }
-  const argv = Array.isArray(args) ? args : ['scan', args];
-  // Prefer a brief for AI handoff so chat stays token-lean.
+  const argv = Array.isArray(args) ? args.slice() : ['scan', args];
+  // Copy before adding --brief so shared SCAN_OPTIONS arrays are not mutated for the next run.
   if (opts.aiHandoff && argv[0] === 'scan' && !argv.includes('--brief')) argv.push('--brief');
   const title = argv.includes('--all') ? 'Scanning the whole project...'
     : argv.includes('--only') ? `Scanning (${argv.slice(argv.indexOf('--only') + 1).join(', ')})...`
@@ -494,6 +494,26 @@ async function projectChecks() {
   }
 }
 
+function watchReviewRequests() {
+  // /security-review in agent chat cannot draw UI. The skill runs `scg.py request-review`,
+  // which writes this file; the extension (any model) then opens native QuickPicks.
+  let busy = false;
+  const watcher = vscode.workspace.createFileSystemWatcher('**/.securecode/out/request-review.json');
+  const open = async (uri) => {
+    if (busy || !uri || uri.scheme !== 'file') return;
+    busy = true;
+    try {
+      await securityReview();
+    } finally {
+      busy = false;
+      try { fs.unlinkSync(uri.fsPath); } catch (_) { /* already gone */ }
+    }
+  };
+  watcher.onDidCreate(open);
+  watcher.onDidChange(open);
+  return watcher;
+}
+
 function activate(context) {
   ctx = context;
   output = vscode.window.createOutputChannel('SecureCode Guardian');
@@ -529,7 +549,8 @@ function activate(context) {
     }));
   }
   context.subscriptions.push(output, diagnostics, status,
-    vscode.workspace.onDidChangeWorkspaceFolders(refreshStatus));
+    vscode.workspace.onDidChangeWorkspaceFolders(refreshStatus),
+    watchReviewRequests());
   const startup = Promise.all([
     projectChecks(),
     cfg().get('checkForUpdates') ? checkForUpdates(false) : null,

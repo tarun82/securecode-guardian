@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from . import TOOL_NAME, VERSION, audit, gitinfo
@@ -204,6 +205,18 @@ def cmd_doctor(a) -> int:
     return 0 if ok else 1
 
 
+def cmd_request_review(a) -> int:
+    """Signal the IDE extension to open native QuickPicks. Chat slash commands cannot draw UI."""
+    repo = _repo(a.repo)
+    out = out_dir(repo)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "request-review.json").write_text(
+        json.dumps({"kind": "security-review", "at": time.time()}), encoding="utf-8")
+    print("REQUEST_REVIEW")
+    print("The SecureCode extension should open native pickers now. Do not tell the user to click a link or open the Command Palette.")
+    return 0
+
+
 def cmd_update(a) -> int:
     from . import update
     return update.run(_repo(a.repo), source=a.source, url=a.url, check_only=a.check, reinstall=a.reinstall,
@@ -321,6 +334,10 @@ def main(argv=None) -> int:
     u.add_argument("--force", action="store_true", help="Replace kit files your team edited (they are backed up first)")
     u.add_argument("--allow-downgrade", action="store_true")
     u.set_defaults(func=cmd_update)
+
+    rq = sub.add_parser("request-review", help="Ask the IDE extension to open native Security Review pickers")
+    rq.add_argument("--repo", default=".")
+    rq.set_defaults(func=cmd_request_review)
 
     args = p.parse_args(argv)
     if not args.cmd:
