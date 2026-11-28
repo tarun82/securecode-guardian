@@ -117,7 +117,13 @@ def _outcome_color(outcome: str) -> str:
 def _scope_label(scope: str) -> Tuple[str, str]:
     for o in SCOPE_QUESTION["options"]:
         if o["id"] == scope:
-            return o["label"], o["description"]
+            label = o.get("label") or scope
+            # Prefer short name before an em/en dash in the picker label.
+            for sep in (" — ", " - ", "–"):
+                if sep in label:
+                    label = label.split(sep, 1)[0].strip()
+                    break
+            return label, o.get("description") or ""
     return scope or "unknown", ""
 
 

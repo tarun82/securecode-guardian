@@ -5,7 +5,7 @@ metadata:
   owner: pqe-security-guild
   data_classification: internal
   autonomy_tier: 1
-  version: 1.0.1
+  version: 1.0.0
 ---
 
 # SecureCode Guardian (orchestrator)
@@ -16,57 +16,78 @@ and you may add findings or evidence but you must never remove, downgrade or hid
 
 Engine: `python .securecode/scg.py` (use `python3` or `py` if `python` is unavailable). Python 3.8+, no packages.
 
-## HARD STOP — ask before any scan
-**Do not run `scg.py scan`, `extensions`, or `merge` until both answers below are known.**
+## HARD STOP — AskQuestion UI before any scan
+**Do not run `scg.py scan`, `extensions`, or `merge` until the required answers below are known.**
 
-Use the **AskQuestion tool** in this same chat (never print a JSON block hoping for a UI; never ask them to
-open another chat). If AskQuestion is unavailable, list the same options as a numbered list and **wait**.
+### Mandatory UI (Cursor / compatible IDEs)
+You **must** call the **AskQuestion** tool (also known as AskUserQuestion). This is what shows the in-chat
+picker. Do **not**:
+- write “Reply with one of these”
+- paste a bullet / numbered menu of options in chat
+- print a JSON block and hope for a UI
+- ask the user to open another chat
+
+Call AskQuestion **once per message**, then **stop and wait** for the tool result.
 
 ### A. Scan focus (required unless the user already named one clearly)
-Call AskQuestion:
-- id: `scan_focus`
-- prompt: `What do you want to check?`
-- options (id = label short text; use these ids):
-  - `changed` — My changes (full checks)
-  - `secrets` — Secrets & credentials only
-  - `api` — APIs & web security
-  - `auth` — Authentication & authorization
-  - `deps` — Dependencies & licences
-  - `mcp` — MCP / agent tools
-  - `extensions` — Installed IDE extensions
-  - `all` — Whole project (full audit)
+Skip only if they already said e.g. “secrets only”, “check extensions”, “full audit”.
 
-Skip this question only if the user already said e.g. "secrets only", "check extensions", "full audit".
+Call AskQuestion with **exactly** this shape (title + questions[]; each option needs `id` and `label`):
 
-### B. Where it will be used (required if not already set)
-1. Run `python .securecode/scg.py context` (no scan).
-2. If `consumption_scope.source` is not `config` (still auto), call AskQuestion:
-   - id: `consumption_scope`
-   - prompt: `Where will this be used?`
-   - options:
-     - `internal-proto` — Internal Prototype (just me or my team)
-     - `internal-store` — Internal Store (shared internally)
-     - `limited-partner` — Limited Partner (external partners)
-     - `customer` — Customer (customer-facing)
-     - `open-source` — Open Source (public)
-3. Persist: `python .securecode/scg.py context --set consumption_scope=<id>`
-4. Only then continue to the scan.
-
-Equivalent `single_select` contract (for IDEs that expect this shape instead of AskQuestion):
 ```json
 {
-  "type": "single_select",
-  "id": "consumption_scope",
-  "question": "Where will this be used?",
-  "options": [
-    {"id": "internal-proto", "label": "Internal Prototype", "description": "Just me or my team"},
-    {"id": "internal-store", "label": "Internal Store", "description": "Shared internally"},
-    {"id": "limited-partner", "label": "Limited Partner", "description": "Shared with external partners"},
-    {"id": "customer", "label": "Customer", "description": "Customer-facing"},
-    {"id": "open-source", "label": "Open Source", "description": "Publicly available"}
+  "title": "SecureCode Guardian",
+  "questions": [
+    {
+      "id": "scan_focus",
+      "prompt": "What do you want to check?",
+      "allowMultiple": false,
+      "options": [
+        {"id": "changed", "label": "My changes (full checks)"},
+        {"id": "secrets", "label": "Secrets & credentials only"},
+        {"id": "api", "label": "APIs & web security"},
+        {"id": "auth", "label": "Authentication & authorization"},
+        {"id": "deps", "label": "Dependencies & licences"},
+        {"id": "mcp", "label": "MCP / agent tools"},
+        {"id": "extensions", "label": "Installed IDE extensions"},
+        {"id": "all", "label": "Whole project (full audit)"}
+      ]
+    }
   ]
 }
 ```
+
+### B. Where it will be used (only if not already set)
+1. Run `python .securecode/scg.py context` (no scan).
+2. If `consumption_scope.source` is already `config` (e.g. Internal Store is set), **do not ask again**.
+3. If still auto, call AskQuestion with:
+
+```json
+{
+  "title": "SecureCode Guardian",
+  "questions": [
+    {
+      "id": "consumption_scope",
+      "prompt": "Where will this be used?",
+      "allowMultiple": false,
+      "options": [
+        {"id": "internal-proto", "label": "Internal Prototype — just me or my team"},
+        {"id": "internal-store", "label": "Internal Store — shared internally"},
+        {"id": "limited-partner", "label": "Limited Partner — external partners"},
+        {"id": "customer", "label": "Customer — customer-facing"},
+        {"id": "open-source", "label": "Open Source — publicly available"}
+      ]
+    }
+  ]
+}
+```
+
+4. Persist: `python .securecode/scg.py context --set consumption_scope=<id>`
+5. Only then continue to the scan.
+
+### If AskQuestion is truly missing from your tool list
+One short line only — no labels menu: `Which scan focus: changed, secrets, api, auth, deps, mcp, extensions, or all?`
+Then wait. Never invent a long option list in chat.
 
 ## Token budget (hard rules)
 - Read `.securecode/out/scg-brief.md` only. Do **not** open `scg-report.json`, `scg-report.md` or `raw-findings.json`.
@@ -105,7 +126,7 @@ and `.securecode/skill/agents/` direct you.
 | "update SecureCode Guardian" | `update --check`; `update` only after they agree |
 
 ## Flow
-1. **A + B above** (AskQuestion). Do not scan yet.
+1. **A + B above** via AskQuestion tool (not chat text). Do not scan yet.
 2. **Scan** with the mapped command. Read only `.securecode/out/scg-brief.md`.
 3. **AI work queue** — only agents listed in the brief:
    - `01-repository-context.md` — other `needs_confirmation` items only
@@ -122,6 +143,7 @@ and `.securecode/skill/agents/` direct you.
 
 ## Never
 - Run a scan before AskQuestion answers for focus (when needed) and scope (when unset).
+- Paste focus/scope options as plain chat text when AskQuestion exists.
 - Tell the user to answer in another chat.
 - Lower severity, edit rules/policy, delete reports, or use `git commit --no-verify`.
 - Print secret values or send repository content outside this IDE session.

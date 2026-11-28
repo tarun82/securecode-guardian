@@ -103,6 +103,8 @@ def install_ides(repo: Path, ides: List[str]) -> List[str]:
             log.append(_write(repo / ".cursor/skills/securecode-guardian/SKILL.md", skill))
             log.append(_write(repo / ".cursor/commands/security-review.md", command))
             log.append(_write(repo / ".cursor/commands/extension-check.md", ext_command))
+            ask_rule = (KIT_DIR / "adapters" / "cursor-ask-before-scan.mdc").read_text(encoding="utf-8")
+            log.append(_write(repo / ".cursor/rules/scg-ask-before-scan.mdc", ask_rule))
         elif ide == "vscode":
             log.append(_write(repo / ".github/skills/securecode-guardian/SKILL.md", skill))
             log.append(_write(repo / ".github/prompts/security-review.prompt.md", _tpl("security-review.prompt.md")))

@@ -1,0 +1,11 @@
+---
+description: SecureCode Guardian — use AskQuestion pickers before any security scan
+alwaysApply: true
+---
+
+When the user asks for a SecureCode Guardian review, security scan, `/security-review`, extension safety check, or similar:
+
+1. Call the **AskQuestion** tool for `scan_focus` before any `python .securecode/scg.py scan`, `extensions`, or `merge`. Use the exact argument shape in `.securecode/skill/SKILL.md` (title + questions[] with id/prompt/options/allowMultiple).
+2. Run `python .securecode/scg.py context`. If `consumption_scope.source` is already `config`, do **not** ask scope again. Only if still auto, call AskQuestion for `consumption_scope`, then `context --set`.
+3. Never write “Reply with one of these”, never paste a bullet/numbered option menu in chat, and never print JSON hoping for a UI — the AskQuestion tool call is what creates the in-chat picker.
+4. Follow `.securecode/skill/SKILL.md` for the rest of the flow after the tool answers.

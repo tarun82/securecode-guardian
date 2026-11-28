@@ -12,22 +12,26 @@
   deployment, data classification, auth model, LLM usage, autonomy tier, lethal trifecta).
 
 ## Steps
-1. If `consumption_scope` needs confirmation, ask **in this same chat** (AskQuestion / picker, or the brief's
-   `single_select` JSON) and **wait**. Never tell the user to open another chat.
+1. If `consumption_scope` needs confirmation, call the **AskQuestion** tool in this chat (picker UI) and **wait**.
+   Never paste options as plain chat text. Never tell the user to open another chat.
    ```json
    {
-     "type": "single_select",
-     "id": "consumption_scope",
-     "question": "Where will this be used?",
-     "options": [
-       {"id": "internal-proto", "label": "Internal Prototype", "description": "Just me or my team"},
-       {"id": "internal-store", "label": "Internal Store", "description": "Shared internally in the company"},
-       {"id": "limited-partner", "label": "Limited Partner", "description": "Shared with external partners"},
-       {"id": "customer", "label": "Customer", "description": "Customer-facing"},
-       {"id": "open-source", "label": "Open Source", "description": "Publicly available"}
-     ]
+     "title": "SecureCode Guardian",
+     "questions": [{
+       "id": "consumption_scope",
+       "prompt": "Where will this be used?",
+       "allowMultiple": false,
+       "options": [
+         {"id": "internal-proto", "label": "Internal Prototype — just me or my team"},
+         {"id": "internal-store", "label": "Internal Store — shared internally"},
+         {"id": "limited-partner", "label": "Limited Partner — external partners"},
+         {"id": "customer", "label": "Customer — customer-facing"},
+         {"id": "open-source", "label": "Open Source — publicly available"}
+       ]
+     }]
    }
    ```
+   If scope `source` is already `config`, skip — do not ask again.
 2. Ask about other `needs_confirmation` items only if listed (data_classification:
    public / internal / confidential / restricted; autonomy_tier: 0-1 assistive, 2 supervised with
    human approval, 3 bounded autonomous) — same rule: in this chat, wait.
